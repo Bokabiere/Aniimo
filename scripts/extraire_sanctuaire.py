@@ -23,12 +23,69 @@ def telecharger(url: str) -> bytes:
         return r.read()
 
 
+def charger_noms(html: str) -> tuple[dict, dict]:
+    m_defer = re.search(r'/_defer/[\w-]+\.json', html)
+    if m_defer:
+        data = json.loads(telecharger(BASE + m_defer.group(0)).decode("utf-8"))
+        return data.get("units") or {}, data.get("pets") or {}
+    m_payload = re.search(r'<script[^>]*data-ls-payload[^>]*>(.*?)</script>', html, re.S)
+    if m_payload:
+        data = json.loads(m_payload.group(1))
+        return data.get("units") or {}, data.get("pets") or {}
+    return {}, {}
+
+
+def charger_layouts(html: str) -> dict[str, str]:
+    m_js = re.search(r'/_astro/LostSanctumPage\.[^"]+\.js', html)
+    if not m_js:
+        return {}
+    page_js = telecharger(BASE + m_js.group(0)).decode("utf-8", "ignore")
+    return dict(re.findall(
+        r'/src/data/lost-sanctum/layouts/(\d+)\.json":\(\)=>w\(\(\)=>import\("\./([^"]+)"\)',
+        page_js,
+    ))
+
+
+def extraire_boss(pid: str, layout_js: str | None, units: dict, pets: dict) -> dict | None:
+    if not layout_js:
+        return None
+    ljs = telecharger(f"{BASE}/_astro/{layout_js}").decode("utf-8", "ignore")
+    m_exp = re.search(r'export\{[^}]*\b(\w+) as boss\b', ljs)
+    if not m_exp:
+        return None
+    var = m_exp.group(1)
+    matches = re.findall(
+        r'(?:,|const\s+)' + re.escape(var) + r'=(\{[^;]*?\})(?=,[a-zA-Z_$][\w$]*=|;export)',
+        ljs,
+    )
+    if not matches:
+        return None
+    obj = matches[-1]
+    m_xy = re.search(r'\bx:([\d.]+),\s*y:([\d.]+)', obj)
+    if not m_xy:
+        return None
+    m_n = re.search(r'\bn:\[([^\]]*)\]', obj)
+    ids = re.findall(r'"([^"]+)"', m_n.group(1)) if m_n else []
+    noms = list(dict.fromkeys(units[uid] for uid in ids if uid in units and units[uid]))
+    m_pet = re.search(r'\bpet:"(\d+)"', obj)
+    if noms:
+        nom = " / ".join(noms)
+    elif m_pet and m_pet.group(1) in pets:
+        nom = pets[m_pet.group(1)]
+    else:
+        nom = "Boss"
+    return {"nom": nom, "x": float(m_xy.group(1)), "y": float(m_xy.group(2))}
+
+
 def main():
     html = telecharger(URL).decode("utf-8")
     (DOSSIER_IMG / "maps").mkdir(parents=True, exist_ok=True)
     (DOSSIER_IMG / "marks").mkdir(parents=True, exist_ok=True)
 
-    # Galeries du site : 3 = Débutant, 4 = Difficile, 5 = Cauchemar / Chaos (mêmes 7 plans).
+    units, pets = charger_noms(html)
+    layouts = charger_layouts(html)
+
+    # Galeries du site : 3 = Débutant, 4 = Difficile, 5 = Cauchemar / Chaos.
     galeries = [(g.start(), g.group(1)) for g in re.finditer(r'data-gallery="(\d+)"', html)]
     DIFFICULTE = {"3": "debutant", "4": "difficile", "5": "cauchemar-chaos"}
 
@@ -69,6 +126,12 @@ def main():
             else:
                 comptes["chest-gold"] = int(c.group(3))
 
+        boss = extraire_boss(pid, layouts.get(pid), units, pets)
+        if boss:
+            # En fin de liste pour préserver les indices cochés dans localStorage (aniimo_pins_faits_v1).
+            pins.append({"type": "boss", "x": boss["x"], "y": boss["y"], "nom": boss["nom"]})
+            comptes["boss"] = 1
+
         plans[pid] = {
             "id": pid,
             "numero": int(numero),
@@ -79,13 +142,15 @@ def main():
             "ratio": float(ratio.group(1)) if ratio else None,
             "image": f"aniimo/sanctuaire/maps/{pid}-thumb.webp",
             "depart": {"x": float(depart.group(1)), "y": float(depart.group(2))} if depart else None,
+            "boss": boss,
             "pins": pins,
             "comptes": comptes,
         }
 
     liste = sorted(plans.values(), key=lambda p: p["numero"])
+    nb_boss = sum(1 for p in liste if p["boss"])
     SORTIE_JSON.write_text(json.dumps(liste, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{len(liste)} plans -> {SORTIE_JSON}")
+    print(f"{len(liste)} plans ({nb_boss} avec boss) -> {SORTIE_JSON}")
 
     assets = {f"maps/{pid}-thumb.webp" for pid in plans}
     assets |= set(re.findall(r'/assets/lost-sanctum/(marks/[\w-]+\.webp)', html))
@@ -94,7 +159,8 @@ def main():
         dest = DOSSIER_IMG / a
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(telecharger(f"{BASE}/assets/lost-sanctum/{a}"))
-    print(f"{len(assets)} images -> {DOSSIER_IMG}")
+    (DOSSIER_IMG / "marks" / "boss.webp").write_bytes(telecharger(f"{BASE}/assets/lost-sanctum/mob.webp"))
+    print(f"{len(assets) + 1} images -> {DOSSIER_IMG}")
 
     thumbs_actifs = {f"{pid}-thumb.webp" for pid in plans}
     supprimes = []

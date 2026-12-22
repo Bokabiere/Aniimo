@@ -12,6 +12,11 @@
       "x": 51.36,
       "y": 86.28
     },
+    "boss": {
+      "nom": "Boulabée Alpha",
+      "x": 16.14,
+      "y": 10.83
+    },
     "pins": [
       {
         "type": "nest",
@@ -57,13 +62,20 @@
         "type": "door-side",
         "x": 22.61,
         "y": 60.06
+      },
+      {
+        "type": "boss",
+        "x": 16.14,
+        "y": 10.83,
+        "nom": "Boulabée Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 4,
       "challenge": 2,
-      "chest-gold": 8
+      "chest-gold": 8,
+      "boss": 1
     }
   },
   {
@@ -79,6 +91,7 @@
       "x": 27.74,
       "y": 43.73
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -141,6 +154,11 @@
       "x": 22.86,
       "y": 49.05
     },
+    "boss": {
+      "nom": "Boulabée Alpha",
+      "x": 9.23,
+      "y": 9.06
+    },
     "pins": [
       {
         "type": "nest",
@@ -186,13 +204,20 @@
         "type": "door-side",
         "x": 61.11,
         "y": 47.29
+      },
+      {
+        "type": "boss",
+        "x": 9.23,
+        "y": 9.06,
+        "nom": "Boulabée Alpha"
       }
     ],
     "comptes": {
       "key-gold": 2,
       "nest": 5,
       "challenge": 4,
-      "chest-gold": 13
+      "chest-gold": 13,
+      "boss": 1
     }
   },
   {
@@ -208,6 +233,7 @@
       "x": 30.31,
       "y": 18.83
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -265,6 +291,7 @@
       "x": 6.35,
       "y": 64.72
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -332,6 +359,7 @@
       "x": 90.14,
       "y": 41.76
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -394,6 +422,7 @@
       "x": 34.35,
       "y": 49.96
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -461,6 +490,11 @@
       "x": 28.23,
       "y": 40.96
     },
+    "boss": {
+      "nom": "Boulabée Alpha",
+      "x": 81.4,
+      "y": 88.68
+    },
     "pins": [
       {
         "type": "nest",
@@ -506,13 +540,20 @@
         "type": "door-side",
         "x": 51.1,
         "y": 27.98
+      },
+      {
+        "type": "boss",
+        "x": 81.4,
+        "y": 88.68,
+        "nom": "Boulabée Alpha"
       }
     ],
     "comptes": {
       "key-gold": 2,
       "nest": 5,
       "challenge": 1,
-      "chest-gold": 11
+      "chest-gold": 11,
+      "boss": 1
     }
   },
   {
@@ -528,6 +569,7 @@
       "x": 35.86,
       "y": 72.62
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -600,6 +642,7 @@
       "x": 94.49,
       "y": 54.52
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -662,6 +705,7 @@
       "x": 26.99,
       "y": 26.89
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -719,6 +763,7 @@
       "x": 20.3,
       "y": 9.8
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -766,6 +811,7 @@
       "x": 27.83,
       "y": 76.82
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -813,6 +859,7 @@
       "x": 50.04,
       "y": 93.68
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -870,6 +917,7 @@
       "x": 52.91,
       "y": 6.58
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -932,6 +980,7 @@
       "x": 78.77,
       "y": 52.9
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -974,6 +1023,7 @@
       "x": 53.89,
       "y": 61.57
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1021,6 +1071,7 @@
       "x": 39.31,
       "y": 9.09
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1083,6 +1134,7 @@
       "x": 39.77,
       "y": 33.12
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1130,6 +1182,7 @@
       "x": 10.46,
       "y": 52.77
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1192,6 +1245,7 @@
       "x": 50.71,
       "y": 33.68
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1239,6 +1293,7 @@
       "x": 30.54,
       "y": 91.92
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1286,6 +1341,7 @@
       "x": 34.33,
       "y": 89.99
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1338,6 +1394,11 @@
       "x": 52.01,
       "y": 21.83
     },
+    "boss": {
+      "nom": "Boulabée Alpha",
+      "x": 27.0,
+      "y": 87.42
+    },
     "pins": [
       {
         "type": "nest",
@@ -1388,13 +1449,20 @@
         "type": "door-side",
         "x": 39.38,
         "y": 49.42
+      },
+      {
+        "type": "boss",
+        "x": 27.0,
+        "y": 87.42,
+        "nom": "Boulabée Alpha"
       }
     ],
     "comptes": {
       "key-gold": 2,
       "nest": 6,
       "challenge": 1,
-      "chest-gold": 10
+      "chest-gold": 10,
+      "boss": 1
     }
   },
   {
@@ -1409,6 +1477,11 @@
     "depart": {
       "x": 55.43,
       "y": 88.32
+    },
+    "boss": {
+      "nom": "Boulabée Alpha",
+      "x": 77.69,
+      "y": 57.43
     },
     "pins": [
       {
@@ -1455,13 +1528,20 @@
         "type": "door-side",
         "x": 33.9,
         "y": 45.83
+      },
+      {
+        "type": "boss",
+        "x": 77.69,
+        "y": 57.43,
+        "nom": "Boulabée Alpha"
       }
     ],
     "comptes": {
       "key-gold": 2,
       "nest": 5,
       "challenge": 2,
-      "chest-gold": 9
+      "chest-gold": 9,
+      "boss": 1
     }
   },
   {
@@ -1476,6 +1556,11 @@
     "depart": {
       "x": 40.58,
       "y": 20.98
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 9.94,
+      "y": 9.53
     },
     "pins": [
       {
@@ -1517,13 +1602,20 @@
         "type": "door-side",
         "x": 48.2,
         "y": 67.89
+      },
+      {
+        "type": "boss",
+        "x": 9.94,
+        "y": 9.53,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 9
+      "chest-gold": 9,
+      "boss": 1
     }
   },
   {
@@ -1539,6 +1631,7 @@
       "x": 50.95,
       "y": 21.18
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1601,6 +1694,11 @@
       "x": 83.76,
       "y": 86.7
     },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 46.39,
+      "y": 91.49
+    },
     "pins": [
       {
         "type": "nest",
@@ -1641,13 +1739,20 @@
         "type": "door-side",
         "x": 3.73,
         "y": 74.36
+      },
+      {
+        "type": "boss",
+        "x": 46.39,
+        "y": 91.49,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 8
+      "chest-gold": 8,
+      "boss": 1
     }
   },
   {
@@ -1662,6 +1767,11 @@
     "depart": {
       "x": 61.68,
       "y": 62.11
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 35.41,
+      "y": 70.81
     },
     "pins": [
       {
@@ -1703,13 +1813,20 @@
         "type": "door-side",
         "x": 35.67,
         "y": 22.23
+      },
+      {
+        "type": "boss",
+        "x": 35.41,
+        "y": 70.81,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 9
+      "chest-gold": 9,
+      "boss": 1
     }
   },
   {
@@ -1724,6 +1841,11 @@
     "depart": {
       "x": 2.68,
       "y": 35.66
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 65.68,
+      "y": 82.26
     },
     "pins": [
       {
@@ -1770,13 +1892,20 @@
         "type": "door-side",
         "x": 53.7,
         "y": 52.86
+      },
+      {
+        "type": "boss",
+        "x": 65.68,
+        "y": 82.26,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 4,
       "challenge": 3,
-      "chest-gold": 9
+      "chest-gold": 9,
+      "boss": 1
     }
   },
   {
@@ -1792,6 +1921,7 @@
       "x": 10.26,
       "y": 39.07
     },
+    "boss": null,
     "pins": [
       {
         "type": "nest",
@@ -1859,6 +1989,11 @@
       "x": 44.34,
       "y": 93.43
     },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 90.91,
+      "y": 53.34
+    },
     "pins": [
       {
         "type": "nest",
@@ -1899,13 +2034,20 @@
         "type": "door-side",
         "x": 18.77,
         "y": 16.76
+      },
+      {
+        "type": "boss",
+        "x": 90.91,
+        "y": 53.34,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 10
+      "chest-gold": 10,
+      "boss": 1
     }
   },
   {
@@ -1920,6 +2062,11 @@
     "depart": {
       "x": 23.28,
       "y": 14.3
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 75.35,
+      "y": 40.94
     },
     "pins": [
       {
@@ -1961,13 +2108,20 @@
         "type": "door-side",
         "x": 50.22,
         "y": 93.2
+      },
+      {
+        "type": "boss",
+        "x": 75.35,
+        "y": 40.94,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 10
+      "chest-gold": 10,
+      "boss": 1
     }
   },
   {
@@ -1982,6 +2136,11 @@
     "depart": {
       "x": 54.2,
       "y": 64.78
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 66.43,
+      "y": 82.08
     },
     "pins": [
       {
@@ -2023,13 +2182,20 @@
         "type": "door-side",
         "x": 54.22,
         "y": 51.28
+      },
+      {
+        "type": "boss",
+        "x": 66.43,
+        "y": 82.08,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 3,
       "challenge": 3,
-      "chest-gold": 9
+      "chest-gold": 9,
+      "boss": 1
     }
   },
   {
@@ -2044,6 +2210,11 @@
     "depart": {
       "x": 56.07,
       "y": 85.04
+    },
+    "boss": {
+      "nom": "Turbulaine orageux Alpha",
+      "x": 55.82,
+      "y": 59.04
     },
     "pins": [
       {
@@ -2090,13 +2261,20 @@
         "type": "door-side",
         "x": 50.21,
         "y": 47.24
+      },
+      {
+        "type": "boss",
+        "x": 55.82,
+        "y": 59.04,
+        "nom": "Turbulaine orageux Alpha"
       }
     ],
     "comptes": {
       "key-gold": 3,
       "nest": 4,
       "challenge": 3,
-      "chest-gold": 10
+      "chest-gold": 10,
+      "boss": 1
     }
   }
 ]

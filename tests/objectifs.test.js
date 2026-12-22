@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fleche, plusProche, estOeuf, estCle } from '../src/lib/objectifs.js';
+import { fleche, plusProche, estOeuf, estCle, estBoss } from '../src/lib/objectifs.js';
 
 const plan = { pins: [
-  { type: 'nest', x: 80, y: 50 }, { type: 'nest', x: 30, y: 50 }, { type: 'key-gold', x: 50, y: 90 }, { type: 'door-main', x: 50, y: 50 },
+  { type: 'nest', x: 80, y: 50 }, { type: 'nest', x: 30, y: 50 }, { type: 'key-gold', x: 50, y: 90 }, { type: 'door-main', x: 50, y: 50 }, { type: 'boss', x: 10, y: 50, nom: 'Boulabée Alpha' },
 ] };
 const dim = { largeur: 200, hauteur: 100, taille: 20 };
 
@@ -20,5 +20,7 @@ test('plusProche : œuf le plus proche, distance en salles, éléments faits ign
   assert.equal(o2.i, 0);
   assert.equal(plusProche(plan, j, new Set([0, 1]), dim, estOeuf), null);
   assert.equal(plusProche(plan, j, new Set(), dim, estCle).i, 2);
+  assert.equal(plusProche(plan, j, new Set(), dim, estBoss).i, 4);
+  assert.equal(plusProche(plan, j, new Set([4]), dim, estBoss), null);
   assert.equal(plusProche(plan, null, new Set(), dim, estOeuf), null);
 });

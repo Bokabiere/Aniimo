@@ -229,5 +229,18 @@ test('sanctuaire : plans complets, portes présentes et miniatures existantes', 
     assert.ok(typesPins.has('door-main') && typesPins.has('door-side'), `Plan ${p.numero}: portes manquantes`);
     assert.ok(p.comptes && Object.keys(p.comptes).length > 0, `Plan ${p.numero}: comptes vides`);
     assert.ok(existsSync(new URL(`../public/${p.image}`, import.meta.url)), `Plan ${p.numero}: image absente (${p.image})`);
+
+    const pinsBoss = (p.pins || []).filter((pin) => pin.type === 'boss');
+    if (p.boss) {
+      assert.ok(p.boss.nom && typeof p.boss.nom === 'string', `Plan ${p.numero}: nom de boss manquant`);
+      assert.ok(p.boss.x >= 0 && p.boss.x <= 100 && p.boss.y >= 0 && p.boss.y <= 100, `Plan ${p.numero}: coordonnées boss invalides`);
+      assert.equal(pinsBoss.length, 1, `Plan ${p.numero}: pin boss attendu`);
+      assert.equal(pinsBoss[0].nom, p.boss.nom, `Plan ${p.numero}: nom du pin boss incohérent`);
+      assert.equal(p.comptes.boss, 1, `Plan ${p.numero}: comptes.boss attendu = 1`);
+    } else {
+      assert.equal(pinsBoss.length, 0, `Plan ${p.numero}: pin boss inattendu`);
+    }
   }
+  assert.ok(existsSync(new URL('../public/aniimo/sanctuaire/marks/boss.webp', import.meta.url)), 'Icône boss.webp absente');
+  assert.equal(SANCTUAIRE_PLANS.filter((p) => p.boss).length, 13, '13 plans avec boss attendus');
 });

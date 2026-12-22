@@ -6,7 +6,7 @@ import { classerParSalle, classerParCarte, scoreCarte, vecteurPlan, libelleSorti
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
 import { creerSuiviAsync } from '../lib/suivi-async.js';
-import { plusProche, estOeuf, estCle } from '../lib/objectifs.js';
+import { plusProche, estOeuf, estCle, estBoss } from '../lib/objectifs.js';
 import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, elaguer, CORR_MIN } from '../lib/suivi.js';
 
 // Cadence de l'analyse : au plus une image toutes les 60 ms (≈ 15 images/s demandées au partage d'écran), sans attendre un délai fixe
@@ -55,6 +55,7 @@ const LIBELLE_MARQUE = {
   'key-purple': 'Clé violette',
   'key-blue': 'Clé bleue',
   challenge: 'Salle du défi',
+  boss: 'Boss (salle fixe)',
   'door-main': 'Entrée principale (porte orange)',
   'door-side': 'Entrée secondaire (porte bleue)',
 };
@@ -65,23 +66,26 @@ const LIBELLE_COMPTE = {
   nest: 'Nids d\'œufs',
   challenge: 'Salles du défi',
   'chest-gold': 'Salles à coffres dorés',
+  boss: 'Salle du boss',
 };
 const ICONE_COMPTE = (type) =>
   type === 'chest-gold' ? img('aniimo/sanctuaire/chest-gold.webp') : img(`aniimo/sanctuaire/marks/${type}.webp`);
 
 function Marqueur({ pin, taille = 18, fait = false, cible = false, onClick = null }) {
   const porte = pin.type.startsWith('door');
-  const t = porte ? taille + 6 : taille;
+  const estUnBoss = pin.type === 'boss';
+  const t = porte ? taille + 6 : estUnBoss ? taille + 4 : taille;
+  const libelle = pin.nom ? `Boss : ${pin.nom}` : (LIBELLE_MARQUE[pin.type] || pin.type);
   return (
     <img
       src={img(`aniimo/sanctuaire/marks/${pin.type}.webp`)}
-      alt={LIBELLE_MARQUE[pin.type] || pin.type}
-      title={LIBELLE_MARQUE[pin.type] || pin.type}
+      alt={libelle}
+      title={libelle}
       width={t}
       height={t}
       style={{ position: 'absolute', left: `${pin.x}%`, top: `${pin.y}%`, width: t, height: t, transform: 'translate(-50%, -50%)' }}
       onClick={onClick ? (e) => { e.stopPropagation(); onClick(); } : undefined}
-      className={`${porte ? 'z-20' : 'z-10 drop-shadow'} ${onClick && !porte ? 'cursor-pointer' : ''} ${fait ? 'opacity-30 grayscale' : ''} ${cible ? 'animate-pulse ring-2 ring-emerald-300 rounded-full bg-emerald-300/30' : ''}`}
+      className={`${estUnBoss ? 'z-20 rounded-full bg-[#360c0a]/95 p-0.5 ring-2 ring-amber-400/90 shadow-[0_0_10px_rgba(255,140,60,0.75)] object-contain' : porte ? 'z-20' : 'z-10 drop-shadow'} ${onClick && !porte ? 'cursor-pointer' : ''} ${fait ? 'opacity-30 grayscale' : ''} ${cible ? 'animate-pulse ring-2 ring-emerald-300 rounded-full bg-emerald-300/30' : ''}`}
     />
   );
 }
@@ -925,6 +929,7 @@ export default function CartesSanctuaire() {
                 const ici = position && position.id === planPos.id ? position : null;
                 const oeuf = ici ? plusProche(planPos, ici, faits, ici.dim, estOeuf) : null;
                 const cle = ici ? plusProche(planPos, ici, faits, ici.dim, estCle) : null;
+                const boss = ici ? plusProche(planPos, ici, faits, ici.dim, estBoss) : null;
                 const txt = (o) => `${o.fleche} ${o.salles !== null ? `à environ ${o.salles} salle${o.salles >= 2 ? 's' : ''}` : ''}`;
                 return (
                   <>
@@ -939,13 +944,14 @@ export default function CartesSanctuaire() {
                       <p>
                         {oeuf ? <>🥚 Nid d'œufs le plus proche : <b>{txt(oeuf)}</b></> : '🥚 Tous les nids sont cochés.'}
                         {cle && <> — 🔑 {LIBELLE_MARQUE[cle.pin.type]} : <b>{txt(cle)}</b></>}
+                        {boss && <> — 👹 {boss.pin.nom || 'Boss'} : <b>{txt(boss)}</b></>}
                       </p>
                       <Comptes comptes={planPos.comptes} />
                       <p className="text-slate-400">
-                        Cliquez sur un nid ou une clé du plan pour le cocher une fois récupéré.
+                        Cliquez sur un nid, une clé ou le boss du plan pour le cocher une fois fait.
                         {(faitsParPlan[planPos.id] || []).length > 0 && <button type="button" onClick={() => viderFaits(planPos.id)} className="ml-2 underline hover:text-white">Tout décocher</button>}
                       </p>
-                      <p className="text-slate-500">Boss et élites : pas d'emplacement fixe. Coffres et salles de défi : seuls les nombres sont publiés, pas leurs positions.</p>
+                      <p className="text-slate-500">Boss fixe sur 13 plans Cauchemar/Chaos (élites : pas d'emplacement fixe). Coffres et salles de défi : seuls les nombres sont publiés, pas leurs positions.</p>
                     </div>
                   </>
                 );
@@ -1060,9 +1066,17 @@ export default function CartesSanctuaire() {
         {plans.map((p) => (
           <article key={p.id} className="bg-slate-900 border border-slate-700 rounded-xl p-2 space-y-2">
             <Carte plan={p} onClick={() => setOuvert(p.id)} />
-            <div className="flex items-center justify-between px-1">
+            <div className="flex flex-wrap items-center justify-between gap-1 px-1">
               <b>Plan {p.numero}</b>
-              {p.rare && <span className="text-[10px] font-bold bg-amber-400 text-slate-900 rounded-full px-2 py-0.5">plus rare</span>}
+              <div className="flex flex-wrap items-center gap-1">
+                {p.boss && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-[#360c0a] text-amber-200 border border-amber-500/60 rounded-full px-2 py-0.5" title={`Boss : ${p.boss.nom}`}>
+                    <img src={img('aniimo/sanctuaire/marks/boss.webp')} alt="" width={12} height={12} className="w-3 h-3 object-contain" />
+                    {p.boss.nom}
+                  </span>
+                )}
+                {p.rare && <span className="text-[10px] font-bold bg-amber-400 text-slate-900 rounded-full px-2 py-0.5">plus rare</span>}
+              </div>
             </div>
             <div className="px-1 text-xs text-slate-400">porte bleue {versDirection(p.direction)}</div>
             <div className="px-1 pb-1"><Comptes comptes={p.comptes} /></div>
@@ -1074,7 +1088,15 @@ export default function CartesSanctuaire() {
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3" onClick={() => setOuvert(null)} role="dialog" aria-modal="true" aria-label={`Plan ${plan.numero}`}>
           <div className="bg-slate-900 border border-slate-600 rounded-2xl p-4 w-full max-w-4xl max-h-full overflow-auto space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold">Plan {plan.numero} <span className="text-sm font-normal text-slate-400">— porte bleue {versDirection(plan.direction)}</span></h3>
+              <h3 className="flex flex-wrap items-center gap-2 text-xl font-bold">
+                <span>Plan {plan.numero} <span className="text-sm font-normal text-slate-400">— porte bleue {versDirection(plan.direction)}</span></span>
+                {plan.boss && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold bg-[#360c0a] text-amber-200 border border-amber-500/60 rounded-full px-2.5 py-0.5" title={`Boss : ${plan.boss.nom}`}>
+                    <img src={img('aniimo/sanctuaire/marks/boss.webp')} alt="" width={14} height={14} className="w-3.5 h-3.5 object-contain" />
+                    {plan.boss.nom}
+                  </span>
+                )}
+              </h3>
               <button type="button" onClick={() => setOuvert(null)} className="px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold" aria-label="Fermer">✕</button>
             </div>
             {auto && (
@@ -1098,16 +1120,25 @@ export default function CartesSanctuaire() {
         const joueur = position && position.id === planPlein.id ? position : null;
         const oeuf = joueur ? plusProche(planPlein, joueur, faits, position.dim, estOeuf) : null;
         const cle = joueur ? plusProche(planPlein, joueur, faits, position.dim, estCle) : null;
+        const boss = joueur ? plusProche(planPlein, joueur, faits, position.dim, estBoss) : null;
         const txt = (o) => `${o.fleche} ${o.salles !== null ? `~${o.salles} salle${o.salles >= 2 ? 's' : ''}` : ''}`;
         return (
           <div ref={pleinRef} className="fixed inset-0 z-[60] bg-slate-950 flex flex-col p-3 gap-2" role="dialog" aria-modal="true" aria-label={`Plan ${planPlein.numero} en plein écran`}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 className="text-lg font-bold">Plan {planPlein.numero} <span className="text-xs font-normal text-slate-400">— porte bleue {versDirection(planPlein.direction)}</span></h3>
+              <h3 className="flex flex-wrap items-center gap-2 text-lg font-bold">
+                <span>Plan {planPlein.numero} <span className="text-xs font-normal text-slate-400">— porte bleue {versDirection(planPlein.direction)}</span></span>
+                {planPlein.boss && (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold bg-[#360c0a] text-amber-200 border border-amber-500/60 rounded-full px-2 py-0.5" title={`Boss : ${planPlein.boss.nom}`}>
+                    <img src={img('aniimo/sanctuaire/marks/boss.webp')} alt="" width={14} height={14} className="w-3.5 h-3.5 object-contain" />
+                    {planPlein.boss.nom}
+                  </span>
+                )}
+              </h3>
               {barreValidation(planPlein.id)}
               {boutonPlacer()}
               {joueur && (
                 <span className="text-sm text-slate-200">
-                  {oeuf ? <>🥚 <b>{txt(oeuf)}</b></> : '🥚 tous cochés'}{cle && <> · 🔑 <b>{txt(cle)}</b></>}
+                  {oeuf ? <>🥚 <b>{txt(oeuf)}</b></> : '🥚 tous cochés'}{cle && <> · 🔑 <b>{txt(cle)}</b></>}{boss && <> · 👹 <b>{txt(boss)}</b></>}
                 </span>
               )}
               <button type="button" onClick={fermerPlein} className="ml-auto px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold text-sm" aria-label="Quitter le plein écran">✕ Quitter (Échap)</button>

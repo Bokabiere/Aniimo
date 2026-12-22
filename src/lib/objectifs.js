@@ -13,9 +13,10 @@ export function fleche(dx, dy) {
   return FLECHES[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 }
 
-/** Pins « objectif » : œufs (nest) et clés (key-*). */
+/** Pins « objectif » : œufs (nest), clés (key-*) et boss. */
 export const estOeuf = (pin) => pin.type === 'nest';
 export const estCle = (pin) => pin.type.startsWith('key-');
+export const estBoss = (pin) => pin.type === 'boss';
 
 /** Le plus proche des pins retenus par `filtre` et absents de `faits` (Set d'indices) : { i, pin, salles, fleche } ou null. */
 export function plusProche(plan, joueur, faits, dim, filtre) {
