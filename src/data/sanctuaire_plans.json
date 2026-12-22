@@ -1,5 +1,72 @@
 [
   {
+    "id": "20031",
+    "numero": 31,
+    "difficulte": "cauchemar-chaos",
+    "direction": "NW",
+    "libelle": "porte bleue au nord-ouest",
+    "rare": false,
+    "ratio": 1.2201,
+    "image": "aniimo/sanctuaire/maps/20031-thumb.webp",
+    "depart": {
+      "x": 51.36,
+      "y": 86.28
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 89.35,
+        "y": 19.02
+      },
+      {
+        "type": "nest",
+        "x": 65.27,
+        "y": 62.87
+      },
+      {
+        "type": "nest",
+        "x": 48.42,
+        "y": 46.99
+      },
+      {
+        "type": "nest",
+        "x": 93.56,
+        "y": 48.15
+      },
+      {
+        "type": "key-gold",
+        "x": 26.01,
+        "y": 86.28
+      },
+      {
+        "type": "key-gold",
+        "x": 49.37,
+        "y": 26.07
+      },
+      {
+        "type": "key-gold",
+        "x": 74.7,
+        "y": 57.8
+      },
+      {
+        "type": "door-main",
+        "x": 51.27,
+        "y": 86.06
+      },
+      {
+        "type": "door-side",
+        "x": 22.61,
+        "y": 60.06
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 4,
+      "challenge": 2,
+      "chest-gold": 8
+    }
+  },
+  {
     "id": "20032",
     "numero": 32,
     "difficulte": "cauchemar-chaos",
@@ -59,6 +126,73 @@
       "nest": 4,
       "challenge": 1,
       "chest-gold": 9
+    }
+  },
+  {
+    "id": "20033",
+    "numero": 33,
+    "difficulte": "cauchemar-chaos",
+    "direction": "E",
+    "libelle": "porte bleue à l’est",
+    "rare": false,
+    "ratio": 1.3192,
+    "image": "aniimo/sanctuaire/maps/20033-thumb.webp",
+    "depart": {
+      "x": 22.86,
+      "y": 49.05
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 27.54,
+        "y": 12.65
+      },
+      {
+        "type": "nest",
+        "x": 25.81,
+        "y": 12.76
+      },
+      {
+        "type": "nest",
+        "x": 82.19,
+        "y": 74.89
+      },
+      {
+        "type": "nest",
+        "x": 59.49,
+        "y": 16.83
+      },
+      {
+        "type": "nest",
+        "x": 69.36,
+        "y": 10.72
+      },
+      {
+        "type": "key-gold",
+        "x": 26.46,
+        "y": 34.86
+      },
+      {
+        "type": "key-gold",
+        "x": 40.81,
+        "y": 82.95
+      },
+      {
+        "type": "door-main",
+        "x": 22.77,
+        "y": 48.83
+      },
+      {
+        "type": "door-side",
+        "x": 61.11,
+        "y": 47.29
+      }
+    ],
+    "comptes": {
+      "key-gold": 2,
+      "nest": 5,
+      "challenge": 4,
+      "chest-gold": 13
     }
   },
   {
@@ -191,7 +325,7 @@
     "difficulte": "cauchemar-chaos",
     "direction": "W",
     "libelle": "porte bleue à l’ouest",
-    "rare": true,
+    "rare": false,
     "ratio": 1.2787,
     "image": "aniimo/sanctuaire/maps/20036-thumb.webp",
     "depart": {
@@ -315,6 +449,73 @@
     }
   },
   {
+    "id": "20038",
+    "numero": 38,
+    "difficulte": "cauchemar-chaos",
+    "direction": "NE",
+    "libelle": "porte bleue au nord-est",
+    "rare": false,
+    "ratio": 1.0534,
+    "image": "aniimo/sanctuaire/maps/20038-thumb.webp",
+    "depart": {
+      "x": 28.23,
+      "y": 40.96
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 89.05,
+        "y": 44.75
+      },
+      {
+        "type": "nest",
+        "x": 66.49,
+        "y": 26.09
+      },
+      {
+        "type": "nest",
+        "x": 94.0,
+        "y": 15.97
+      },
+      {
+        "type": "nest",
+        "x": 91.94,
+        "y": 16.08
+      },
+      {
+        "type": "nest",
+        "x": 6.94,
+        "y": 57.23
+      },
+      {
+        "type": "key-gold",
+        "x": 64.02,
+        "y": 13.07
+      },
+      {
+        "type": "key-gold",
+        "x": 9.6,
+        "y": 44.74
+      },
+      {
+        "type": "door-main",
+        "x": 28.13,
+        "y": 40.75
+      },
+      {
+        "type": "door-side",
+        "x": 51.1,
+        "y": 27.98
+      }
+    ],
+    "comptes": {
+      "key-gold": 2,
+      "nest": 5,
+      "challenge": 1,
+      "chest-gold": 11
+    }
+  },
+  {
     "id": "20039",
     "numero": 39,
     "difficulte": "cauchemar-chaos",
@@ -392,7 +593,7 @@
     "difficulte": "cauchemar-chaos",
     "direction": "W",
     "libelle": "porte bleue à l’ouest",
-    "rare": true,
+    "rare": false,
     "ratio": 0.994,
     "image": "aniimo/sanctuaire/maps/20040-thumb.webp",
     "depart": {
@@ -1125,55 +1326,777 @@
     }
   },
   {
-    "id": "20060",
-    "numero": 60,
-    "difficulte": "debutant",
-    "direction": "E",
-    "libelle": "porte bleue à l’est",
+    "id": "20061",
+    "numero": 61,
+    "difficulte": "cauchemar-chaos",
+    "direction": "SW",
+    "libelle": "porte bleue au sud-ouest",
     "rare": false,
-    "ratio": 1.417,
-    "image": "aniimo/sanctuaire/maps/20060-thumb.webp",
+    "ratio": 1.2399,
+    "image": "aniimo/sanctuaire/maps/20061-thumb.webp",
     "depart": {
-      "x": 8.55,
-      "y": 52.97
+      "x": 52.01,
+      "y": 21.83
     },
     "pins": [
       {
         "type": "nest",
-        "x": 29.39,
-        "y": 28.32
+        "x": 65.8,
+        "y": 58.46
       },
       {
         "type": "nest",
-        "x": 45.96,
-        "y": 84.0
+        "x": 63.89,
+        "y": 58.58
       },
       {
         "type": "nest",
-        "x": 42.77,
-        "y": 84.23
+        "x": 13.18,
+        "y": 44.77
       },
       {
-        "type": "key-blue",
-        "x": 67.14,
-        "y": 17.02
+        "type": "nest",
+        "x": 42.64,
+        "y": 70.2
+      },
+      {
+        "type": "nest",
+        "x": 60.06,
+        "y": 69.83
+      },
+      {
+        "type": "nest",
+        "x": 77.35,
+        "y": 55.8
+      },
+      {
+        "type": "key-gold",
+        "x": 85.77,
+        "y": 50.42
+      },
+      {
+        "type": "key-gold",
+        "x": 85.13,
+        "y": 9.6
       },
       {
         "type": "door-main",
-        "x": 8.4,
-        "y": 52.54
+        "x": 51.92,
+        "y": 21.61
       },
       {
         "type": "door-side",
-        "x": 58.24,
-        "y": 52.63
+        "x": 39.38,
+        "y": 49.42
       }
     ],
     "comptes": {
-      "key-blue": 1,
-      "nest": 3,
+      "key-gold": 2,
+      "nest": 6,
       "challenge": 1,
-      "chest-gold": 4
+      "chest-gold": 10
+    }
+  },
+  {
+    "id": "20062",
+    "numero": 62,
+    "difficulte": "cauchemar-chaos",
+    "direction": "NW",
+    "libelle": "porte bleue au nord-ouest",
+    "rare": false,
+    "ratio": 1.5901,
+    "image": "aniimo/sanctuaire/maps/20062-thumb.webp",
+    "depart": {
+      "x": 55.43,
+      "y": 88.32
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 69.61,
+        "y": 33.68
+      },
+      {
+        "type": "nest",
+        "x": 13.63,
+        "y": 12.01
+      },
+      {
+        "type": "nest",
+        "x": 13.72,
+        "y": 14.92
+      },
+      {
+        "type": "nest",
+        "x": 30.96,
+        "y": 84.89
+      },
+      {
+        "type": "nest",
+        "x": 88.05,
+        "y": 40.93
+      },
+      {
+        "type": "key-gold",
+        "x": 63.63,
+        "y": 63.18
+      },
+      {
+        "type": "key-gold",
+        "x": 44.69,
+        "y": 20.91
+      },
+      {
+        "type": "door-main",
+        "x": 55.34,
+        "y": 88.04
+      },
+      {
+        "type": "door-side",
+        "x": 33.9,
+        "y": 45.83
+      }
+    ],
+    "comptes": {
+      "key-gold": 2,
+      "nest": 5,
+      "challenge": 2,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20071",
+    "numero": 71,
+    "difficulte": "cauchemar-chaos",
+    "direction": "S",
+    "libelle": "porte bleue au sud",
+    "rare": false,
+    "ratio": 0.9706,
+    "image": "aniimo/sanctuaire/maps/20071-thumb.webp",
+    "depart": {
+      "x": 40.58,
+      "y": 20.98
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 94.98,
+        "y": 60.93
+      },
+      {
+        "type": "nest",
+        "x": 81.86,
+        "y": 22.9
+      },
+      {
+        "type": "nest",
+        "x": 75.68,
+        "y": 16.55
+      },
+      {
+        "type": "key-gold",
+        "x": 21.5,
+        "y": 81.58
+      },
+      {
+        "type": "key-gold",
+        "x": 64.03,
+        "y": 92.35
+      },
+      {
+        "type": "key-gold",
+        "x": 51.95,
+        "y": 81.31
+      },
+      {
+        "type": "door-main",
+        "x": 40.47,
+        "y": 20.77
+      },
+      {
+        "type": "door-side",
+        "x": 48.2,
+        "y": 67.89
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20072",
+    "numero": 72,
+    "difficulte": "cauchemar-chaos",
+    "direction": "S",
+    "libelle": "porte bleue au sud",
+    "rare": false,
+    "ratio": 1.3278,
+    "image": "aniimo/sanctuaire/maps/20072-thumb.webp",
+    "depart": {
+      "x": 50.95,
+      "y": 21.18
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 88.84,
+        "y": 87.34
+      },
+      {
+        "type": "nest",
+        "x": 86.01,
+        "y": 30.49
+      },
+      {
+        "type": "nest",
+        "x": 94.46,
+        "y": 55.57
+      },
+      {
+        "type": "key-gold",
+        "x": 12.73,
+        "y": 29.9
+      },
+      {
+        "type": "key-gold",
+        "x": 72.94,
+        "y": 58.6
+      },
+      {
+        "type": "key-gold",
+        "x": 14.33,
+        "y": 9.6
+      },
+      {
+        "type": "door-main",
+        "x": 50.86,
+        "y": 20.94
+      },
+      {
+        "type": "door-side",
+        "x": 51.0,
+        "y": 95.77
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 2,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20073",
+    "numero": 73,
+    "difficulte": "cauchemar-chaos",
+    "direction": "W",
+    "libelle": "porte bleue à l’ouest",
+    "rare": false,
+    "ratio": 1.3098,
+    "image": "aniimo/sanctuaire/maps/20073-thumb.webp",
+    "depart": {
+      "x": 83.76,
+      "y": 86.7
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 58.93,
+        "y": 61.66
+      },
+      {
+        "type": "nest",
+        "x": 68.21,
+        "y": 33.89
+      },
+      {
+        "type": "nest",
+        "x": 31.96,
+        "y": 13.03
+      },
+      {
+        "type": "key-gold",
+        "x": 55.23,
+        "y": 25.49
+      },
+      {
+        "type": "key-gold",
+        "x": 14.35,
+        "y": 23.04
+      },
+      {
+        "type": "key-gold",
+        "x": 89.2,
+        "y": 36.3
+      },
+      {
+        "type": "door-main",
+        "x": 83.76,
+        "y": 86.7
+      },
+      {
+        "type": "door-side",
+        "x": 3.73,
+        "y": 74.36
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 8
+    }
+  },
+  {
+    "id": "20074",
+    "numero": 74,
+    "difficulte": "cauchemar-chaos",
+    "direction": "NW",
+    "libelle": "porte bleue au nord-ouest",
+    "rare": false,
+    "ratio": 1.3051,
+    "image": "aniimo/sanctuaire/maps/20074-thumb.webp",
+    "depart": {
+      "x": 61.68,
+      "y": 62.11
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 60.5,
+        "y": 42.64
+      },
+      {
+        "type": "nest",
+        "x": 59.13,
+        "y": 80.78
+      },
+      {
+        "type": "nest",
+        "x": 11.75,
+        "y": 67.69
+      },
+      {
+        "type": "key-gold",
+        "x": 89.25,
+        "y": 50.57
+      },
+      {
+        "type": "key-gold",
+        "x": 11.03,
+        "y": 52.1
+      },
+      {
+        "type": "key-gold",
+        "x": 83.17,
+        "y": 18.71
+      },
+      {
+        "type": "door-main",
+        "x": 61.68,
+        "y": 62.11
+      },
+      {
+        "type": "door-side",
+        "x": 35.67,
+        "y": 22.23
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20075",
+    "numero": 75,
+    "difficulte": "cauchemar-chaos",
+    "direction": "E",
+    "libelle": "porte bleue à l’est",
+    "rare": false,
+    "ratio": 1.468,
+    "image": "aniimo/sanctuaire/maps/20075-thumb.webp",
+    "depart": {
+      "x": 2.68,
+      "y": 35.66
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 33.72,
+        "y": 5.44
+      },
+      {
+        "type": "nest",
+        "x": 38.81,
+        "y": 11.41
+      },
+      {
+        "type": "nest",
+        "x": 54.34,
+        "y": 92.77
+      },
+      {
+        "type": "nest",
+        "x": 35.83,
+        "y": 35.47
+      },
+      {
+        "type": "key-gold",
+        "x": 13.3,
+        "y": 68.06
+      },
+      {
+        "type": "key-gold",
+        "x": 96.79,
+        "y": 22.71
+      },
+      {
+        "type": "key-gold",
+        "x": 91.39,
+        "y": 81.2
+      },
+      {
+        "type": "door-main",
+        "x": 2.68,
+        "y": 35.66
+      },
+      {
+        "type": "door-side",
+        "x": 53.7,
+        "y": 52.86
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 4,
+      "challenge": 3,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20076",
+    "numero": 76,
+    "difficulte": "cauchemar-chaos",
+    "direction": "E",
+    "libelle": "porte bleue à l’est",
+    "rare": false,
+    "ratio": 1.5511,
+    "image": "aniimo/sanctuaire/maps/20076-thumb.webp",
+    "depart": {
+      "x": 10.26,
+      "y": 39.07
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 48.77,
+        "y": 51.55
+      },
+      {
+        "type": "nest",
+        "x": 21.56,
+        "y": 70.53
+      },
+      {
+        "type": "nest",
+        "x": 33.54,
+        "y": 19.69
+      },
+      {
+        "type": "nest",
+        "x": 22.43,
+        "y": 11.48
+      },
+      {
+        "type": "key-gold",
+        "x": 89.13,
+        "y": 37.54
+      },
+      {
+        "type": "key-gold",
+        "x": 89.13,
+        "y": 77.11
+      },
+      {
+        "type": "key-gold",
+        "x": 44.61,
+        "y": 88.48
+      },
+      {
+        "type": "door-main",
+        "x": 10.26,
+        "y": 39.07
+      },
+      {
+        "type": "door-side",
+        "x": 66.56,
+        "y": 54.89
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 4,
+      "challenge": 3,
+      "chest-gold": 10
+    }
+  },
+  {
+    "id": "20077",
+    "numero": 77,
+    "difficulte": "cauchemar-chaos",
+    "direction": "N",
+    "libelle": "porte bleue au nord",
+    "rare": false,
+    "ratio": 1.1497,
+    "image": "aniimo/sanctuaire/maps/20077-thumb.webp",
+    "depart": {
+      "x": 44.34,
+      "y": 93.43
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 26.56,
+        "y": 79.02
+      },
+      {
+        "type": "nest",
+        "x": 73.22,
+        "y": 15.45
+      },
+      {
+        "type": "nest",
+        "x": 39.62,
+        "y": 19.6
+      },
+      {
+        "type": "key-gold",
+        "x": 54.54,
+        "y": 13.48
+      },
+      {
+        "type": "key-gold",
+        "x": 60.74,
+        "y": 94.76
+      },
+      {
+        "type": "key-gold",
+        "x": 12.79,
+        "y": 5.94
+      },
+      {
+        "type": "door-main",
+        "x": 44.34,
+        "y": 93.43
+      },
+      {
+        "type": "door-side",
+        "x": 18.77,
+        "y": 16.76
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 10
+    }
+  },
+  {
+    "id": "20078",
+    "numero": 78,
+    "difficulte": "cauchemar-chaos",
+    "direction": "S",
+    "libelle": "porte bleue au sud",
+    "rare": false,
+    "ratio": 1.1258,
+    "image": "aniimo/sanctuaire/maps/20078-thumb.webp",
+    "depart": {
+      "x": 23.28,
+      "y": 14.3
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 29.14,
+        "y": 81.22
+      },
+      {
+        "type": "nest",
+        "x": 22.09,
+        "y": 83.35
+      },
+      {
+        "type": "nest",
+        "x": 42.9,
+        "y": 20.07
+      },
+      {
+        "type": "key-gold",
+        "x": 60.46,
+        "y": 15.16
+      },
+      {
+        "type": "key-gold",
+        "x": 13.4,
+        "y": 62.79
+      },
+      {
+        "type": "key-gold",
+        "x": 86.73,
+        "y": 30.25
+      },
+      {
+        "type": "door-main",
+        "x": 23.28,
+        "y": 14.3
+      },
+      {
+        "type": "door-side",
+        "x": 50.22,
+        "y": 93.2
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 10
+    }
+  },
+  {
+    "id": "20079",
+    "numero": 79,
+    "difficulte": "cauchemar-chaos",
+    "direction": "N",
+    "libelle": "porte bleue au nord",
+    "rare": false,
+    "ratio": 0.7199,
+    "image": "aniimo/sanctuaire/maps/20079-thumb.webp",
+    "depart": {
+      "x": 54.2,
+      "y": 64.78
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 24.19,
+        "y": 84.01
+      },
+      {
+        "type": "nest",
+        "x": 91.61,
+        "y": 41.78
+      },
+      {
+        "type": "nest",
+        "x": 14.53,
+        "y": 25.12
+      },
+      {
+        "type": "key-gold",
+        "x": 64.61,
+        "y": 24.82
+      },
+      {
+        "type": "key-gold",
+        "x": 73.58,
+        "y": 10.72
+      },
+      {
+        "type": "key-gold",
+        "x": 18.66,
+        "y": 13.77
+      },
+      {
+        "type": "door-main",
+        "x": 54.2,
+        "y": 64.78
+      },
+      {
+        "type": "door-side",
+        "x": 54.22,
+        "y": 51.28
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 3,
+      "challenge": 3,
+      "chest-gold": 9
+    }
+  },
+  {
+    "id": "20080",
+    "numero": 80,
+    "difficulte": "cauchemar-chaos",
+    "direction": "N",
+    "libelle": "porte bleue au nord",
+    "rare": false,
+    "ratio": 1.2629,
+    "image": "aniimo/sanctuaire/maps/20080-thumb.webp",
+    "depart": {
+      "x": 56.07,
+      "y": 85.04
+    },
+    "pins": [
+      {
+        "type": "nest",
+        "x": 90.17,
+        "y": 85.43
+      },
+      {
+        "type": "nest",
+        "x": 85.37,
+        "y": 43.01
+      },
+      {
+        "type": "nest",
+        "x": 9.72,
+        "y": 55.16
+      },
+      {
+        "type": "nest",
+        "x": 16.4,
+        "y": 11.11
+      },
+      {
+        "type": "key-gold",
+        "x": 65.13,
+        "y": 12.56
+      },
+      {
+        "type": "key-gold",
+        "x": 87.55,
+        "y": 19.61
+      },
+      {
+        "type": "key-gold",
+        "x": 15.75,
+        "y": 72.23
+      },
+      {
+        "type": "door-main",
+        "x": 56.07,
+        "y": 85.04
+      },
+      {
+        "type": "door-side",
+        "x": 50.21,
+        "y": 47.24
+      }
+    ],
+    "comptes": {
+      "key-gold": 3,
+      "nest": 4,
+      "challenge": 3,
+      "chest-gold": 10
     }
   }
 ]

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { STRUCTURE_UNLOCK_LEVELS } from '../src/lib/structures.js';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../src/data/${f}`, import.meta.url), 'utf8'));
@@ -9,6 +9,7 @@ const ANIIMO = load('aniimo_db.json');
 const ROLES = load('aniimo_roles.json');
 const NIVEAUX = load('niveaux.json');
 const GRAINES = load('graines_db.json');
+const SANCTUAIRE_PLANS = load('sanctuaire_plans.json');
 
 const ELEMENTS = ['Feu', 'Eau', 'Plante', 'Terre', 'Vent', 'Foudre', 'Glace', 'Obscurité', 'Lumière'];
 const CAPACITES = ['Porter', 'Artisanat', 'Loisir', 'Parfumerie'];
@@ -209,4 +210,24 @@ test('recettes : ingrédients conformes au relevé aniimotools.dev', () => {
   }
   assert.ok(verifiees >= 149, `${verifiees} recettes vérifiées`);
   assert.deepEqual(ecarts, []);
+});
+
+// ---------- sanctuaire ----------
+test('sanctuaire : plans complets, portes présentes et miniatures existantes', () => {
+  assert.ok(SANCTUAIRE_PLANS.length >= 30, `${SANCTUAIRE_PLANS.length} plans`);
+  assert.equal(new Set(SANCTUAIRE_PLANS.map((p) => p.id)).size, SANCTUAIRE_PLANS.length);
+  assert.equal(new Set(SANCTUAIRE_PLANS.map((p) => p.numero)).size, SANCTUAIRE_PLANS.length);
+
+  const diffsValides = new Set(['cauchemar-chaos', 'difficile', 'debutant']);
+  const dirsValides = new Set(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
+  for (const p of SANCTUAIRE_PLANS) {
+    assert.ok(diffsValides.has(p.difficulte), `Plan ${p.numero}: difficulté invalide « ${p.difficulte} »`);
+    assert.ok(dirsValides.has(p.direction), `Plan ${p.numero}: direction invalide « ${p.direction} »`);
+    assert.ok(typeof p.ratio === 'number' && p.ratio > 0, `Plan ${p.numero}: ratio invalide`);
+    assert.ok(p.depart && p.depart.x >= 0 && p.depart.x <= 100 && p.depart.y >= 0 && p.depart.y <= 100, `Plan ${p.numero}: depart invalide`);
+    const typesPins = new Set((p.pins || []).map((pin) => pin.type));
+    assert.ok(typesPins.has('door-main') && typesPins.has('door-side'), `Plan ${p.numero}: portes manquantes`);
+    assert.ok(p.comptes && Object.keys(p.comptes).length > 0, `Plan ${p.numero}: comptes vides`);
+    assert.ok(existsSync(new URL(`../public/${p.image}`, import.meta.url)), `Plan ${p.numero}: image absente (${p.image})`);
+  }
 });

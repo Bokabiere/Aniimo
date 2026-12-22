@@ -40,11 +40,13 @@ const DIRECTIONS = [
   { id: 'SE', label: 'Sud-est', fleche: '↘', col: 3, row: 3 },
 ];
 const NOM_DIR = Object.fromEntries(DIRECTIONS.map((d) => [d.id, d.label.toLowerCase()]));
+const versDirection = (id) => (id === 'E' || id === 'W' ? `à l'${NOM_DIR[id]}` : `au ${NOM_DIR[id]}`);
 
+const nbPlans = (id) => PLANS.filter((p) => p.difficulte === id).length;
 const DIFFICULTES = [
-  { id: 'cauchemar-chaos', label: '💀 Cauchemar / Chaos', note: 'Cauchemar et Chaos tirent les mêmes plans ; seuls changent les chances, l\'obscurité, les monstres et le butin.' },
-  { id: 'difficile', label: 'Difficile', note: '6 plans possibles.' },
-  { id: 'debutant', label: 'Débutant', note: '8 plans possibles.' },
+  { id: 'cauchemar-chaos', label: '💀 Cauchemar / Chaos', note: `Cauchemar et Chaos tirent les mêmes ${nbPlans('cauchemar-chaos')} plans ; seuls changent les chances, l'obscurité, les monstres et le butin.` },
+  { id: 'difficile', label: 'Difficile', note: `${nbPlans('difficile')} plans possibles.` },
+  { id: 'debutant', label: 'Débutant', note: `${nbPlans('debutant')} plans possibles.` },
 ];
 
 const LIBELLE_MARQUE = {
@@ -987,7 +989,7 @@ export default function CartesSanctuaire() {
                       <b>{i === 0 ? '🏆 ' : ''}Plan {p.numero}</b>
                       <span className={pct >= 70 ? 'text-emerald-400 font-bold' : pct >= 50 ? 'text-amber-300' : 'text-slate-400'}>{pct} %</span>
                     </div>
-                    <div className="text-[11px] text-slate-400">{diff?.label.replace('💀 ', '')} — porte bleue au {NOM_DIR[p.direction]}</div>
+                    <div className="text-[11px] text-slate-400">{diff?.label.replace('💀 ', '')} — porte bleue {versDirection(p.direction)}</div>
                   </button>
                 );
               })}
@@ -1030,7 +1032,7 @@ export default function CartesSanctuaire() {
             const actif = direction === d.id;
             return (
               <button key={d.id} type="button" disabled={!dispo} onClick={() => setDirection(actif ? null : d.id)}
-                title={`Porte bleue au ${d.label.toLowerCase()}`} aria-pressed={actif}
+                title={`Porte bleue ${versDirection(d.id)}`} aria-pressed={actif}
                 className={`w-14 h-14 rounded-xl border flex flex-col items-center justify-center transition ${
                   actif ? 'bg-amber-500 text-slate-900 border-amber-300 shadow-lg'
                     : dispo ? 'bg-slate-900 border-slate-600 text-slate-200 hover:bg-slate-700'
@@ -1052,7 +1054,7 @@ export default function CartesSanctuaire() {
         </ul>
       </div>
 
-      <p className="text-sm text-slate-400 mb-3">{plans.length} plan{plans.length > 1 ? 's' : ''}{direction ? ` — porte bleue au ${NOM_DIR[direction]}` : ''}</p>
+      <p className="text-sm text-slate-400 mb-3">{plans.length} plan{plans.length > 1 ? 's' : ''}{direction ? ` — porte bleue ${versDirection(direction)}` : ''}</p>
 
       <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {plans.map((p) => (
@@ -1062,7 +1064,7 @@ export default function CartesSanctuaire() {
               <b>Plan {p.numero}</b>
               {p.rare && <span className="text-[10px] font-bold bg-amber-400 text-slate-900 rounded-full px-2 py-0.5">plus rare</span>}
             </div>
-            <div className="px-1 text-xs text-slate-400">porte bleue au {NOM_DIR[p.direction]}</div>
+            <div className="px-1 text-xs text-slate-400">porte bleue {versDirection(p.direction)}</div>
             <div className="px-1 pb-1"><Comptes comptes={p.comptes} /></div>
           </article>
         ))}
@@ -1072,7 +1074,7 @@ export default function CartesSanctuaire() {
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3" onClick={() => setOuvert(null)} role="dialog" aria-modal="true" aria-label={`Plan ${plan.numero}`}>
           <div className="bg-slate-900 border border-slate-600 rounded-2xl p-4 w-full max-w-4xl max-h-full overflow-auto space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold">Plan {plan.numero} <span className="text-sm font-normal text-slate-400">— porte bleue au {NOM_DIR[plan.direction]}</span></h3>
+              <h3 className="text-xl font-bold">Plan {plan.numero} <span className="text-sm font-normal text-slate-400">— porte bleue {versDirection(plan.direction)}</span></h3>
               <button type="button" onClick={() => setOuvert(null)} className="px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold" aria-label="Fermer">✕</button>
             </div>
             {auto && (
@@ -1100,7 +1102,7 @@ export default function CartesSanctuaire() {
         return (
           <div ref={pleinRef} className="fixed inset-0 z-[60] bg-slate-950 flex flex-col p-3 gap-2" role="dialog" aria-modal="true" aria-label={`Plan ${planPlein.numero} en plein écran`}>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h3 className="text-lg font-bold">Plan {planPlein.numero} <span className="text-xs font-normal text-slate-400">— porte bleue au {NOM_DIR[planPlein.direction]}</span></h3>
+              <h3 className="text-lg font-bold">Plan {planPlein.numero} <span className="text-xs font-normal text-slate-400">— porte bleue {versDirection(planPlein.direction)}</span></h3>
               {barreValidation(planPlein.id)}
               {boutonPlacer()}
               {joueur && (

@@ -53,14 +53,17 @@ def main():
         pic = bloc.split('class="ls-card__plate"')[0]
         pins = []
         for t in re.finditer(
-            r'<img class="ls-card__pin[^"]*" src="/assets/lost-sanctum/marks/([\w-]+)\.webp" '
+            r'<img class="ls-card__pin[^"]*" src="/assets/lost-sanctum/marks/([\w-]+)\.webp(?:\?[^"]*)?" '
             r'style="left:([\d.]+)%;top:([\d.]+)%"', pic):
             pins.append({"type": t.group(1), "x": float(t.group(2)), "y": float(t.group(3))})
         depart = re.search(r'ls-card__start" style="left:([\d.]+)%;top:([\d.]+)%', pic)
 
         plate = bloc.split('class="ls-card__counts"')[-1]
         comptes = {}
-        for c in re.finditer(r'marks/([\w-]+)\.webp"[^>]*>(\d+)</span>|chest-gold\.webp"[^>]*>(\d+)</span>', plate):
+        for c in re.finditer(
+            r'marks/([\w-]+)\.webp(?:\?[^"]*)?"[^>]*>(\d+)</span>|chest-gold\.webp(?:\?[^"]*)?"[^>]*>(\d+)</span>',
+            plate,
+        ):
             if c.group(1):
                 comptes[c.group(1)] = int(c.group(2))
             else:
@@ -84,14 +87,23 @@ def main():
     SORTIE_JSON.write_text(json.dumps(liste, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(liste)} plans -> {SORTIE_JSON}")
 
-    assets = set(re.findall(r'/assets/lost-sanctum/((?:maps|marks)/[\w-]+\.webp)', html))
+    assets = {f"maps/{pid}-thumb.webp" for pid in plans}
+    assets |= set(re.findall(r'/assets/lost-sanctum/(marks/[\w-]+\.webp)', html))
     assets |= {"chest-gold.webp", "chest-blue.webp", "chest-green.webp", "chest-purple.webp"}
     for a in sorted(assets):
         dest = DOSSIER_IMG / a
         dest.parent.mkdir(parents=True, exist_ok=True)
-        if not dest.exists():
-            dest.write_bytes(telecharger(f"{BASE}/assets/lost-sanctum/{a}"))
+        dest.write_bytes(telecharger(f"{BASE}/assets/lost-sanctum/{a}"))
     print(f"{len(assets)} images -> {DOSSIER_IMG}")
+
+    thumbs_actifs = {f"{pid}-thumb.webp" for pid in plans}
+    supprimes = []
+    for f in sorted((DOSSIER_IMG / "maps").glob("*-thumb.webp")):
+        if f.name not in thumbs_actifs:
+            f.unlink()
+            supprimes.append(f.name)
+    if supprimes:
+        print(f"Miniatures obsolètes supprimées ({len(supprimes)}) : {', '.join(supprimes)}")
 
 
 if __name__ == "__main__":
