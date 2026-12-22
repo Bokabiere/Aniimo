@@ -6,8 +6,10 @@ import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, 
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
 import { creerSuiviAsync } from '../lib/suivi-async.js';
-import { plusProche, estOeuf, estCle, estBoss } from '../lib/objectifs.js';
+import { plusProche, estOeuf, estCle, estBoss, detecterProximiteObjectifs } from '../lib/objectifs.js';
+import { cheminVersBoss, indicePinBoss } from '../lib/chemin-boss.js';
 import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, elaguer, recalageGlobalInitial, CORR_MIN } from '../lib/suivi.js';
+import OverlaySanctuaire, { OVERLAY_DISPO } from './OverlaySanctuaire.jsx';
 
 // Cadence de l'analyse : au plus une image toutes les 60 ms (≈ 15 images/s demandées au partage d'écran), sans attendre un délai fixe
 // après le calcul : l'analyse suit les images de la vidéo. Le point, lui, est animé à chaque image de l'écran (PointJoueur).
@@ -24,6 +26,7 @@ const CLE_ZONE = 'aniimo_zone_minimap_v1';
 // Minimap du jeu : en haut à gauche de l'écran (fractions de l'image partagée), sauf zone dessinée par l'utilisateur.
 const ZONE_PAR_DEFAUT = { x: 0, y: 0, w: 0.25, h: 0.35 };
 const CLE_FAITS = 'aniimo_pins_faits_v1';
+const CLE_AUTO_COCHER = 'aniimo_auto_cocher_v1';
 const PARTAGE_ECRAN_DISPONIBLE = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
@@ -142,7 +145,7 @@ function PointJoueur({ joueur, grande }) {
   );
 }
 
-function Carte({ plan, grande = false, onClick, joueur = null, faits = null, onBasculer = null, cible = null, onPlacer = null }) {
+function Carte({ plan, grande = false, onClick, joueur = null, faits = null, onBasculer = null, cible = null, onPlacer = null, cheminBoss = null, afficherPortails = false }) {
   const pins = plan.pins;
   const contenu = (
     <div
@@ -154,7 +157,7 @@ function Carte({ plan, grande = false, onClick, joueur = null, faits = null, onB
       } : undefined}
     >
       <img src={img(plan.image)} alt={`Plan ${plan.numero}`} className="absolute inset-0 w-full h-full object-contain" loading="lazy" />
-      {(grande || !!joueur) && plan.portails && (
+      {(grande || afficherPortails || !!joueur) && plan.portails && (
         <>
           {plan.portails.entrees.map((pt, idx) => (
             <span
@@ -173,6 +176,27 @@ function Carte({ plan, grande = false, onClick, joueur = null, faits = null, onB
             />
           ))}
         </>
+      )}
+      {cheminBoss && cheminBoss.segments?.length > 0 && (
+        <svg className="absolute inset-0 w-full h-full z-[15] pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {cheminBoss.segments.map((seg, idx) => {
+            const points = seg.map(([x, y]) => `${x},${y}`).join(' ');
+            const fin = seg.at(-1);
+            const debut = seg[0];
+            return (
+              <g key={idx}>
+                <polyline points={points} fill="none" stroke="#360c0a" strokeWidth={grande ? 6 : 4.5} strokeLinecap="round" strokeLinejoin="round" opacity="0.82" vectorEffect="non-scaling-stroke" />
+                <polyline points={points} fill="none" stroke="#fb923c" strokeWidth={grande ? 3 : 2.2} strokeDasharray="7 4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                {cheminBoss.segments.length > 1 && idx < cheminBoss.segments.length - 1 && (
+                  <circle cx={fin[0]} cy={fin[1]} r="1.4" fill="#fbbf24" stroke="#360c0a" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                )}
+                {cheminBoss.segments.length > 1 && idx > 0 && (
+                  <circle cx={debut[0]} cy={debut[1]} r="1.4" fill="#22d3ee" stroke="#082f49" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                )}
+              </g>
+            );
+          })}
+        </svg>
       )}
       {joueur && cible != null && plan.pins[cible] && (
         <svg className="absolute inset-0 w-full h-full z-20 pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -295,6 +319,35 @@ export default function CartesSanctuaire() {
     setFaitsParPlan({});
     try { localStorage.removeItem(CLE_FAITS); } catch { /* stockage indisponible */ }
   }, []);
+  const cocherPins = useCallback((id, indices) => {
+    if (!indices?.length) return;
+    setFaitsParPlan((prec) => {
+      const cur = new Set(prec[id] || []);
+      let change = false;
+      for (const i of indices) if (!cur.has(i)) { cur.add(i); change = true; }
+      if (!change) return prec;
+      const suiv = { ...prec, [id]: [...cur] };
+      try { localStorage.setItem(CLE_FAITS, JSON.stringify(suiv)); } catch { /* stockage indisponible */ }
+      return suiv;
+    });
+  }, []);
+  const [autoCocher, setAutoCocher] = useState(() => {
+    try { return localStorage.getItem(CLE_AUTO_COCHER) !== '0'; } catch { return true; }
+  });
+  const autoCocherRef = useRef(autoCocher);
+  const proxRef = useRef(new Map());
+  const faitsRef = useRef(faitsParPlan);
+  faitsRef.current = faitsParPlan;
+  const basculerAutoCocher = useCallback(() => {
+    setAutoCocher((v) => {
+      const next = !v;
+      autoCocherRef.current = next;
+      try { localStorage.setItem(CLE_AUTO_COCHER, next ? '1' : '0'); } catch { /* stockage indisponible */ }
+      return next;
+    });
+  }, []);
+  const [overlayOuvert, setOverlayOuvert] = useState(false);
+  const fermerOverlay = useCallback(() => setOverlayOuvert(false), []);
 
   const duGroupe = useMemo(() => PLANS.filter((p) => p.difficulte === difficulte), [difficulte]);
   const presentes = useMemo(() => new Set(duGroupe.map((p) => p.direction)), [duGroupe]);
@@ -470,6 +523,7 @@ export default function CartesSanctuaire() {
   const reinitialiserAuto = useCallback(() => {
     setResultats(null); setPlanDetecte(null); setSalle(null);
     setPhaseAuto(1); setPosition(null); setVerrouAuto(false); setMsgAuto(null);
+    proxRef.current.clear();
     viderEtatSession(sessionRef.current);
     exclusRef.current = new Set(); setExclus([]); setVerrouille(null);
   }, []);
@@ -532,8 +586,14 @@ export default function CartesSanctuaire() {
   );
 
   /** Boutons de validation d'un plan (verrouiller / écarter), réutilisés sur la carte, en fenêtre et en plein écran. */
-  const barreValidation = (id) => {
-    if (!id || !auto) return null;
+  const cheminBossDe = (p, j = null) => {
+    if (!p || verrouille !== p.id) return null;
+    const ib = indicePinBoss(p);
+    if (ib < 0 || faitsDe(p.id).has(ib)) return null;
+    return cheminVersBoss(p, j);
+  };
+  const barreValidation = (id, { toujoursAfficher = false } = {}) => {
+    if (!id || (!auto && !toujoursAfficher)) return null;
     const num = PLANS.find((x) => x.id === id)?.numero;
     return verrouille === id ? (
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -548,8 +608,10 @@ export default function CartesSanctuaire() {
     ) : (
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-slate-300">Plan {num} :</span>
-        <button type="button" onClick={() => confirmerPlan(id)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">✓ C'est le bon</button>
-        <button type="button" onClick={() => rejeterPlan(id)} className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-red-700 text-white font-bold">✗ Ce n'est pas celui-ci</button>
+        <button type="button" onClick={() => confirmerPlan(id)} className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold">✓ {auto ? 'C\'est le bon' : 'Valider ce plan'}</button>
+        {auto && (
+          <button type="button" onClick={() => rejeterPlan(id)} className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-red-700 text-white font-bold">✗ Ce n'est pas celui-ci</button>
+        )}
       </div>
     );
   };
@@ -713,6 +775,7 @@ export default function CartesSanctuaire() {
           else if (!porteOrangeProche) session.nbPorteOrangeReset = 0;
           if ((porteOrangeProche && pausePrecedente >= 6) || session.nbPorteOrangeReset >= 4 || autreCarteDepart) {
             viderEtatSession(session);
+            proxRef.current.clear();
             exclusRef.current = new Set(); setExclus([]); setVerrouille(null); setVerrouAuto(false);
             setResultats(null); setPlanDetecte(null); setSalle(null); setPhaseAuto(1); setPosition(null);
             viderTousFaits();
@@ -876,11 +939,18 @@ export default function CartesSanctuaire() {
             // vx, vy (% du plan par seconde) et t (ms) : l'affichage prolonge le point entre deux mises à jour (PointJoueur).
             if (session.tPos === null || tSec - session.tPos >= INTERVALLE_POSITION_S) {
               session.tPos = tSec;
-              setPosition({
+              const nouvellePos = {
                 id: ref.id, x: (lisse.x / ref.largeur) * 100, y: (lisse.y / ref.hauteur) * 100, source: sourcePos,
                 vx: (lisse.vx / ref.largeur) * 100, vy: (lisse.vy / ref.hauteur) * 100, t: tSec * 1000,
                 rayon: (lisse.rayon / ref.largeur) * 100, dim: { largeur: ref.largeur, hauteur: ref.hauteur, taille: ref.taille },
-              });
+              };
+              setPosition(nouvellePos);
+              if (autoCocherRef.current) {
+                const pPlan = PLANS.find((x) => x.id === ref.id);
+                const faitsCourants = new Set(faitsRef.current[ref.id] || []);
+                const aCocher = detecterProximiteObjectifs(pPlan, nouvellePos, faitsCourants, nouvellePos.dim, proxRef.current, tSec);
+                if (aCocher.length) cocherPins(ref.id, aCocher);
+              }
             }
           }
         }
@@ -957,7 +1027,7 @@ export default function CartesSanctuaire() {
       }
     };
     planifier();
-  }, [arreterAuto, references, classerAuto, afficher, viderTousFaits]);
+  }, [arreterAuto, references, classerAuto, afficher, viderTousFaits, cocherPins]);
 
   useEffect(() => arreterAuto, [arreterAuto]);
 
@@ -985,6 +1055,13 @@ export default function CartesSanctuaire() {
               className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${auto ? 'bg-red-600 hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
               title="Partagez la fenêtre du jeu : le plan est identifié automatiquement, en local (rien n'est envoyé).">
               {auto ? '⏹ Arrêter la capture auto' : '🎥 Capture automatique'}
+            </button>
+          )}
+          {OVERLAY_DISPO && (
+            <button type="button" onClick={() => setOverlayOuvert((v) => !v)}
+              className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${overlayOuvert ? 'bg-sky-500 text-slate-950' : 'bg-sky-700 hover:bg-sky-600 text-white'}`}
+              title="Ouvre une mini-fenêtre flottante toujours au-dessus du jeu (Picture-in-Picture).">
+              {overlayOuvert ? '🪟 Fermer l\'overlay' : '🪟 Overlay en jeu'}
             </button>
           )}
           {capture && <button type="button" onClick={() => { setCapture(null); setResultats(null); setErreur(null); setPlanDetecte(null); }} className="ml-auto text-xs text-slate-400 hover:text-white underline">Effacer</button>}
@@ -1071,9 +1148,19 @@ export default function CartesSanctuaire() {
                     <div className="mb-2 flex flex-wrap items-center gap-2">
                       {barreValidation(planPos.id)}
                       {boutonPlacer()}
+                      <button type="button" onClick={basculerAutoCocher}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold ${autoCocher ? 'bg-amber-500 text-slate-950' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}`}
+                        title="Coche automatiquement un nid, une clé ou le boss quand vous passez dessus (~1,4 s).">
+                        ⚡ {autoCocher ? 'Auto-cocher ON' : 'Auto-cocher OFF'}
+                      </button>
+                      {OVERLAY_DISPO && (
+                        <button type="button" onClick={() => setOverlayOuvert((v) => !v)} className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold">
+                          🪟 {overlayOuvert ? 'Fermer overlay' : 'Overlay'}
+                        </button>
+                      )}
                       <button type="button" onClick={() => ouvrirPlein()} className="ml-auto px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold">⛶ Plein écran</button>
                     </div>
-                    <Carte plan={planPos} joueur={ici} faits={faits} cible={oeuf ? oeuf.i : null} onBasculer={(i) => basculerFait(planPos.id, i)}
+                    <Carte plan={planPos} joueur={ici} faits={faits} cible={oeuf ? oeuf.i : null} cheminBoss={cheminBossDe(planPos, ici)} onBasculer={(i) => basculerFait(planPos.id, i)}
                       onPlacer={placement ? (x, y) => placerPosition(planPos.id, x, y) : null} />
                     <div className="mt-2 text-xs text-slate-200 space-y-1">
                       <p>
@@ -1200,6 +1287,10 @@ export default function CartesSanctuaire() {
             <span className="inline-block w-4 h-4 rounded-full border border-dashed border-cyan-300/80 bg-purple-950/60" aria-hidden="true" />
             Départ possible de portail (plans 71–80)
           </li>
+          <li className="flex items-center gap-2">
+            <span className="inline-block w-5 border-t-2 border-dashed border-orange-400" aria-hidden="true" />
+            Chemin vers le boss (plan validé)
+          </li>
         </ul>
       </div>
 
@@ -1242,14 +1333,16 @@ export default function CartesSanctuaire() {
               </h3>
               <button type="button" onClick={() => setOuvert(null)} className="px-3 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 font-bold" aria-label="Fermer">✕</button>
             </div>
-            {auto && (
-              <div className="flex flex-wrap items-center gap-2">
-                {barreValidation(plan.id)}
-                {boutonPlacer()}
+            <div className="flex flex-wrap items-center gap-2">
+              {barreValidation(plan.id, { toujoursAfficher: true })}
+              {auto && boutonPlacer()}
+              {auto && (
                 <button type="button" onClick={() => ouvrirPlein(plan.id)} className="ml-auto px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold">⛶ Plein écran</button>
-              </div>
-            )}
-            <Carte plan={plan} grande joueur={position && position.id === plan.id ? position : null} faits={faitsDe(plan.id)} onBasculer={(i) => basculerFait(plan.id, i)}
+              )}
+            </div>
+            <Carte plan={plan} grande joueur={position && position.id === plan.id ? position : null} faits={faitsDe(plan.id)}
+              cheminBoss={cheminBossDe(plan, position && position.id === plan.id ? position : null)}
+              onBasculer={(i) => basculerFait(plan.id, i)}
               onPlacer={auto && placement ? (x, y) => placerPosition(plan.id, x, y) : null} />
             <Comptes comptes={plan.comptes} />
           </div>
@@ -1288,11 +1381,49 @@ export default function CartesSanctuaire() {
             </div>
             <div className="flex-1 min-h-0 flex items-center justify-center">
               <div style={{ width: `min(100%, calc((100vh - 5rem) * ${planPlein.ratio || 1.5}))` }}>
-                <Carte plan={planPlein} grande joueur={joueur} faits={faits} cible={oeuf ? oeuf.i : null} onBasculer={(i) => basculerFait(planPlein.id, i)}
+                <Carte plan={planPlein} grande joueur={joueur} faits={faits} cible={oeuf ? oeuf.i : null} cheminBoss={cheminBossDe(planPlein, joueur)} onBasculer={(i) => basculerFait(planPlein.id, i)}
                   onPlacer={placement ? (x, y) => placerPosition(planPlein.id, x, y) : null} />
               </div>
             </div>
           </div>
+        );
+      })()}
+      {(() => {
+        const idOverlay = verrouille || planDetecte || null;
+        const planOverlay = idOverlay ? PLANS.find((x) => x.id === idOverlay) : null;
+        const faitsOverlay = planOverlay ? faitsDe(planOverlay.id) : null;
+        const joueurOverlay = planOverlay && position && position.id === planOverlay.id ? position : null;
+        const oeufOverlay = planOverlay && joueurOverlay ? plusProche(planOverlay, joueurOverlay, faitsOverlay, joueurOverlay.dim, estOeuf) : null;
+        const cleOverlay = planOverlay && joueurOverlay ? plusProche(planOverlay, joueurOverlay, faitsOverlay, joueurOverlay.dim, estCle) : null;
+        const bossOverlay = planOverlay && joueurOverlay ? plusProche(planOverlay, joueurOverlay, faitsOverlay, joueurOverlay.dim, estBoss) : null;
+        const nbCand = diag?.restantes ?? (diffReco ? PLANS.filter((p) => p.difficulte === diffReco && !exclus.includes(p.id)).length : 0);
+        return (
+          <OverlaySanctuaire
+            ouvert={overlayOuvert}
+            onFermer={fermerOverlay}
+            plan={planOverlay}
+            joueur={joueurOverlay}
+            faits={faitsOverlay}
+            oeuf={oeufOverlay}
+            cle={cleOverlay}
+            boss={bossOverlay}
+            cheminBoss={cheminBossDe(planOverlay, joueurOverlay)}
+            estVerrouille={!!planOverlay && verrouille === planOverlay.id}
+            verrouAuto={verrouAuto}
+            onConfirmer={confirmerPlan}
+            onRejeter={rejeterPlan}
+            onDeverrouiller={deverrouiller}
+            placement={placement}
+            onBasculerPlacement={() => setPlacement((v) => !v)}
+            autoCocher={autoCocher}
+            onBasculerAutoCocher={basculerAutoCocher}
+            onBasculerFait={basculerFait}
+            onPlacer={placerPosition}
+            enPause={enPause}
+            nbCandidats={nbCand}
+            CarteComposant={Carte}
+            imgFn={img}
+          />
         );
       })()}
       <p className="mt-5 text-[11px] text-slate-500">Données des plans : AniimoTools (aniimotools.dev), utilisées avec l'accord de l'auteur, usage personnel.</p>

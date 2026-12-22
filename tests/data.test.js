@@ -237,6 +237,12 @@ test('sanctuaire : plans complets, portes présentes et miniatures existantes', 
       assert.equal(pinsBoss.length, 1, `Plan ${p.numero}: pin boss attendu`);
       assert.equal(pinsBoss[0].nom, p.boss.nom, `Plan ${p.numero}: nom du pin boss incohérent`);
       assert.equal(p.comptes.boss, 1, `Plan ${p.numero}: comptes.boss attendu = 1`);
+      assert.ok(Array.isArray(p.boss.chemins) && p.boss.chemins.length >= 15, `Plan ${p.numero}: chemins boss manquants`);
+      assert.ok(p.boss.chemins.some((c) => c.k === 'door' && c.i === 0), `Plan ${p.numero}: chemin porte principale absent`);
+      for (const c of p.boss.chemins) {
+        const fin = c.segments.at(-1).at(-1);
+        assert.ok(Math.hypot(fin[0] - p.boss.x, fin[1] - p.boss.y) <= 2, `Plan ${p.numero}: chemin ne termine pas au boss`);
+      }
     } else {
       assert.equal(pinsBoss.length, 0, `Plan ${p.numero}: pin boss inattendu`);
     }

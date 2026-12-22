@@ -35,15 +35,61 @@ def charger_noms(html: str) -> tuple[dict, dict]:
     return {}, {}
 
 
-def charger_layouts(html: str) -> dict[str, str]:
+def charger_tables_astro(html: str) -> tuple[dict[str, str], dict[str, str]]:
     m_js = re.search(r'/_astro/LostSanctumPage\.[^"]+\.js', html)
     if not m_js:
-        return {}
+        return {}, {}
     page_js = telecharger(BASE + m_js.group(0)).decode("utf-8", "ignore")
-    return dict(re.findall(
+    layouts = dict(re.findall(
         r'/src/data/lost-sanctum/layouts/(\d+)\.json":\(\)=>w\(\(\)=>import\("\./([^"]+)"\)',
         page_js,
     ))
+    routes = dict(re.findall(
+        r'/src/data/lost-sanctum/routes/(\d+)\.json":\(\)=>w\(\(\)=>import\("\./([^"]+)"\)',
+        page_js,
+    ))
+    return layouts, routes
+
+
+def extraire_chemins_boss(route_js: str | None) -> list[dict] | None:
+    """Extrait toutes les polylignes 3D (avec ponts/portails) menant au boss depuis le module route JS."""
+    if not route_js:
+        return None
+    rjs = telecharger(f"{BASE}/_astro/{route_js}").decode("utf-8", "ignore")
+    m_exp = re.search(r'export\{([^}]+)\}', rjs)
+    if not m_exp:
+        return None
+    exp = m_exp.group(1)
+    m_pts_var = re.search(r'(\w+) as pts\b', exp)
+    vpts = m_pts_var.group(1) if m_pts_var else "pts"
+    m_pts = re.search(r'const ' + re.escape(vpts) + r'=(\[[^\]]+\])', rjs)
+    if not m_pts:
+        return None
+    pts = re.findall(r'\{k:"(\w+)",i:(\d+),x:([\d.]+),y:([\d.]+)\}', m_pts.group(1))
+    bidx = next((idx for idx, p in enumerate(pts) if p[0] == "boss"), None)
+    if bidx is None:
+        return None
+    chemins = []
+    for idx, (k_type, i_num, px, py) in enumerate(pts):
+        if idx == bidx:
+            continue
+        cle = f"{min(idx, bidx)}-{max(idx, bidx)}"
+        m_seg = re.search(r'"' + cle + r'":(\[\[\[.*?\]\]\])(?=,|\})', rjs)
+        if not m_seg:
+            continue
+        segs = json.loads(m_seg.group(1))
+        if idx > bidx:
+            segs = [list(reversed(s)) for s in reversed(segs)]
+        segs = [[[round(pt[0], 2), round(pt[1], 2)] for pt in seg] for seg in segs if len(seg) >= 2]
+        if segs:
+            chemins.append({
+                "k": k_type,
+                "i": int(i_num),
+                "x": round(float(px), 2),
+                "y": round(float(py), 2),
+                "segments": segs,
+            })
+    return chemins or None
 
 
 def extraire_details_layout(pid: str, layout_js: str | None, units: dict, pets: dict) -> tuple[dict | None, dict | None]:
@@ -105,7 +151,7 @@ def main():
     (DOSSIER_IMG / "marks").mkdir(parents=True, exist_ok=True)
 
     units, pets = charger_noms(html)
-    layouts = charger_layouts(html)
+    layouts, routes = charger_tables_astro(html)
 
     # Galeries du site : 3 = Débutant, 4 = Difficile, 5 = Cauchemar / Chaos.
     galeries = [(g.start(), g.group(1)) for g in re.finditer(r'data-gallery="(\d+)"', html)]
@@ -150,6 +196,7 @@ def main():
 
         boss, portails = extraire_details_layout(pid, layouts.get(pid), units, pets)
         if boss:
+            boss["chemins"] = extraire_chemins_boss(routes.get(pid))
             # En fin de liste pour préserver les indices cochés dans localStorage (aniimo_pins_faits_v1).
             pins.append({"type": "boss", "x": boss["x"], "y": boss["y"], "nom": boss["nom"]})
             comptes["boss"] = 1
@@ -172,9 +219,10 @@ def main():
 
     liste = sorted(plans.values(), key=lambda p: p["numero"])
     nb_boss = sum(1 for p in liste if p["boss"])
+    nb_chemins = sum(1 for p in liste if p["boss"] and p["boss"].get("chemins"))
     nb_portails = sum(1 for p in liste if p["portails"])
     SORTIE_JSON.write_text(json.dumps(liste, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{len(liste)} plans ({nb_boss} avec boss, {nb_portails} avec portails) -> {SORTIE_JSON}")
+    print(f"{len(liste)} plans ({nb_boss} avec boss, {nb_chemins} avec chemins boss, {nb_portails} avec portails) -> {SORTIE_JSON}")
 
     assets = {f"maps/{pid}-thumb.webp" for pid in plans}
     assets |= set(re.findall(r'/assets/lost-sanctum/(marks/[\w-]+\.webp)', html))
