@@ -47,7 +47,7 @@ export function creerSuiviAsync() {
       if (w) {
         try {
           if (refsEnvoyees !== refs) {
-            w.postMessage({ type: 'refs', refs: refs.map((r) => ({ id: r.id, taille: r.taille, refPad: r.refPad })) });
+            w.postMessage({ type: 'refs', refs: refs.map((r) => ({ id: r.id, taille: r.taille, refPad: r.refPad, portails: r.portails || null, depart: r.depart || null })) });
             refsEnvoyees = refs;
           }
           const id = ++seq;

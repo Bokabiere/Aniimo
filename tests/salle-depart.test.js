@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { preparerRef } from '../src/lib/localisation.js';
 import {
   signatureSalle, remplirTrous, pivoterSorties, scoreSorties, scoreSalle, classerParSalle, libelleSorties,
   reperesPortes, observerCarte, vecteurPlan, scoreCarte, classerParCarte, centreJoueur, analyserMinimap,
@@ -173,4 +174,49 @@ test('analyserMinimap : salle, centre du joueur dans la salle (pas le soleil hor
   const a = analyserMinimap(rgba, w, h);
   assert.equal(a.signature.sorties, 'O');
   assert.ok(Math.abs(a.centre.x - 90.5) < 2 && Math.abs(a.centre.y - 80.5) < 2);
+});
+
+test('analyserMinimap : couloir sans salle carrée (signature null, flèche trouvée, soleil ignoré)', () => {
+  const w = 200, h = 160;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) rgba.set([40, 48, 68, 255], i * 4);
+  const rect = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgba.set([...c, 255], (y * w + x) * 4); };
+  rect(20, 77, 180, 83, [185, 180, 178]); // couloir étroit (6 px de haut) → signature null
+  rect(96, 76, 104, 84, [255, 235, 80]);  // flèche du joueur sur le couloir
+  rect(20, 130, 36, 146, [255, 215, 60]); // soleil hors sol
+  const a = analyserMinimap(rgba, w, h);
+  assert.ok(a, 'couloir non détecté');
+  assert.equal(a.signature, null);
+  assert.ok(a.plein);
+  assert.ok(a.centre && Math.abs(a.centre.x - 99.5) < 2 && Math.abs(a.centre.y - 79.5) < 2);
+});
+
+test('analyserMinimap : salle sombre (sol ~92, sous l\'ancien plancher 105)', () => {
+  const w = 200, h = 160;
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) rgba.set([25, 30, 45, 255], i * 4);
+  const rect = (x0, y0, x1, y1, c) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) rgba.set([...c, 255], (y * w + x) * 4); };
+  rect(60, 50, 120, 110, [92, 90, 88]);
+  rect(120, 72, 180, 88, [92, 90, 88]);
+  rect(86, 76, 96, 86, [255, 235, 80]);
+  const a = analyserMinimap(rgba, w, h);
+  assert.ok(a && a.signature, 'salle sombre non détectée');
+  assert.equal(a.signature.sorties, 'E');
+  assert.ok(a.lumMin <= 92);
+});
+
+test('scoreCarte : croquis des salles explorées départage deux plans au vecteur identique', () => {
+  const w = 200, h = 120;
+  const mA = new Uint8Array(w * h), mB = new Uint8Array(w * h);
+  const rect = (m, x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; };
+  // Plan A : couloir vers le nord depuis le départ
+  rect(mA, 20, 40, 60, 80); rect(mA, 35, 5, 45, 40);
+  // Plan B : couloir vers le sud depuis le départ
+  rect(mB, 20, 40, 60, 80); rect(mB, 35, 80, 45, 115);
+  const refA = { id: 'A', signature: { sorties: 'E' }, vecteur: { x: 2, y: 0 }, porteOrange: { x: 40, y: 60 }, porteBleue: { x: 120, y: 60 }, taille: 40, refPad: preparerRef(mA, w, h, 4) };
+  const refB = { ...refA, id: 'B', refPad: preparerRef(mB, w, h, 4) };
+  // Croquis : points situés au nord (sur le couloir du plan A uniquement)
+  const croquis = Array.from({ length: 12 }, (_, i) => ({ dx: 0, dy: -22 - i * 2 }));
+  const obs = { sorties: 'E', taille: 40, vecteur: { x: 2, y: 0 }, dPortes: 80, croquis };
+  assert.ok(scoreCarte(obs, refA) > scoreCarte(obs, refB));
 });

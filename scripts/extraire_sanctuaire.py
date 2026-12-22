@@ -46,35 +46,57 @@ def charger_layouts(html: str) -> dict[str, str]:
     ))
 
 
-def extraire_boss(pid: str, layout_js: str | None, units: dict, pets: dict) -> dict | None:
+def extraire_details_layout(pid: str, layout_js: str | None, units: dict, pets: dict) -> tuple[dict | None, dict | None]:
+    """Extrait depuis le module layout JS : (boss, portails)."""
     if not layout_js:
-        return None
+        return None, None
     ljs = telecharger(f"{BASE}/_astro/{layout_js}").decode("utf-8", "ignore")
+
+    boss = None
     m_exp = re.search(r'export\{[^}]*\b(\w+) as boss\b', ljs)
-    if not m_exp:
-        return None
-    var = m_exp.group(1)
-    matches = re.findall(
-        r'(?:,|const\s+)' + re.escape(var) + r'=(\{[^;]*?\})(?=,[a-zA-Z_$][\w$]*=|;export)',
-        ljs,
-    )
-    if not matches:
-        return None
-    obj = matches[-1]
-    m_xy = re.search(r'\bx:([\d.]+),\s*y:([\d.]+)', obj)
-    if not m_xy:
-        return None
-    m_n = re.search(r'\bn:\[([^\]]*)\]', obj)
-    ids = re.findall(r'"([^"]+)"', m_n.group(1)) if m_n else []
-    noms = list(dict.fromkeys(units[uid] for uid in ids if uid in units and units[uid]))
-    m_pet = re.search(r'\bpet:"(\d+)"', obj)
-    if noms:
-        nom = " / ".join(noms)
-    elif m_pet and m_pet.group(1) in pets:
-        nom = pets[m_pet.group(1)]
-    else:
-        nom = "Boss"
-    return {"nom": nom, "x": float(m_xy.group(1)), "y": float(m_xy.group(2))}
+    if m_exp:
+        var = m_exp.group(1)
+        matches = re.findall(
+            r'(?:,|const\s+)' + re.escape(var) + r'=(\{[^;]*?\})(?=,[a-zA-Z_$][\w$]*=|;export)',
+            ljs,
+        )
+        if matches:
+            obj = matches[-1]
+            m_xy = re.search(r'\bx:([\d.]+),\s*y:([\d.]+)', obj)
+            if m_xy:
+                m_n = re.search(r'\bn:\[([^\]]*)\]', obj)
+                ids = re.findall(r'"([^"]+)"', m_n.group(1)) if m_n else []
+                noms = list(dict.fromkeys(units[uid] for uid in ids if uid in units and units[uid]))
+                m_pet = re.search(r'\bpet:"(\d+)"', obj)
+                if noms:
+                    nom = " / ".join(noms)
+                elif m_pet and m_pet.group(1) in pets:
+                    nom = pets[m_pet.group(1)]
+                else:
+                    nom = "Boss"
+                boss = {"nom": nom, "x": float(m_xy.group(1)), "y": float(m_xy.group(2))}
+
+    portails = None
+    m_port = re.search(r'export\{[^}]*\b(\w+) as portals\b', ljs)
+    if m_port:
+        var = m_port.group(1)
+        matches = re.findall(
+            r'(?:,|const\s+)' + re.escape(var) + r'=(\{[^;]*?\})(?=,[a-zA-Z_$][\w$]*=|;export)',
+            ljs,
+        )
+        if matches:
+            obj = matches[-1]
+            def lire_liste(cle: str) -> list[dict]:
+                m_l = re.search(rf'\b{cle}:\[(.*?)\]', obj)
+                if not m_l:
+                    return []
+                return [{"x": float(x), "y": float(y)} for x, y in re.findall(r'x:([\d.]+),\s*y:([\d.]+)', m_l.group(1))]
+            entrees = lire_liste("in")
+            sorties = lire_liste("out")
+            if entrees or sorties:
+                portails = {"entrees": entrees, "sorties": sorties}
+
+    return boss, portails
 
 
 def main():
@@ -126,7 +148,7 @@ def main():
             else:
                 comptes["chest-gold"] = int(c.group(3))
 
-        boss = extraire_boss(pid, layouts.get(pid), units, pets)
+        boss, portails = extraire_details_layout(pid, layouts.get(pid), units, pets)
         if boss:
             # En fin de liste pour préserver les indices cochés dans localStorage (aniimo_pins_faits_v1).
             pins.append({"type": "boss", "x": boss["x"], "y": boss["y"], "nom": boss["nom"]})
@@ -143,14 +165,16 @@ def main():
             "image": f"aniimo/sanctuaire/maps/{pid}-thumb.webp",
             "depart": {"x": float(depart.group(1)), "y": float(depart.group(2))} if depart else None,
             "boss": boss,
+            "portails": portails,
             "pins": pins,
             "comptes": comptes,
         }
 
     liste = sorted(plans.values(), key=lambda p: p["numero"])
     nb_boss = sum(1 for p in liste if p["boss"])
+    nb_portails = sum(1 for p in liste if p["portails"])
     SORTIE_JSON.write_text(json.dumps(liste, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{len(liste)} plans ({nb_boss} avec boss) -> {SORTIE_JSON}")
+    print(f"{len(liste)} plans ({nb_boss} avec boss, {nb_portails} avec portails) -> {SORTIE_JSON}")
 
     assets = {f"maps/{pid}-thumb.webp" for pid in plans}
     assets |= set(re.findall(r'/assets/lost-sanctum/(marks/[\w-]+\.webp)', html))

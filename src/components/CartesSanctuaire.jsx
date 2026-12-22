@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PLANS from '../data/sanctuaire_plans.json';
 import { classer, empreinteDepuisSource, planStable, signatureDepuisSource, analyseMinimapVideo,
   observationCarteDepuisSource, observationCarteDepuisVideo } from '../lib/reconnaissance-plan.js';
-import { classerParSalle, classerParCarte, scoreCarte, vecteurPlan, libelleSorties } from '../lib/salle-depart.js';
+import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties } from '../lib/salle-depart.js';
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
 import { creerSuiviAsync } from '../lib/suivi-async.js';
 import { plusProche, estOeuf, estCle, estBoss } from '../lib/objectifs.js';
-import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, elaguer, CORR_MIN } from '../lib/suivi.js';
+import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, elaguer, recalageGlobalInitial, CORR_MIN } from '../lib/suivi.js';
 
 // Cadence de l'analyse : au plus une image toutes les 60 ms (≈ 15 images/s demandées au partage d'écran), sans attendre un délai fixe
 // après le calcul : l'analyse suit les images de la vidéo. Le point, lui, est animé à chaque image de l'écran (PointJoueur).
@@ -154,6 +154,26 @@ function Carte({ plan, grande = false, onClick, joueur = null, faits = null, onB
       } : undefined}
     >
       <img src={img(plan.image)} alt={`Plan ${plan.numero}`} className="absolute inset-0 w-full h-full object-contain" loading="lazy" />
+      {(grande || !!joueur) && plan.portails && (
+        <>
+          {plan.portails.entrees.map((pt, idx) => (
+            <span
+              key={`pe-${idx}`}
+              title="Portail (départ possible)"
+              style={{ position: 'absolute', left: `${pt.x}%`, top: `${pt.y}%`, transform: 'translate(-50%, -50%)' }}
+              className={`z-10 ${grande ? 'w-5 h-5' : 'w-3.5 h-3.5'} rounded-full border border-dashed border-cyan-300/80 bg-purple-950/60 pointer-events-none`}
+            />
+          ))}
+          {plan.portails.sorties.map((pt, idx) => (
+            <span
+              key={`ps-${idx}`}
+              title="Arrivée de portail"
+              style={{ position: 'absolute', left: `${pt.x}%`, top: `${pt.y}%`, transform: 'translate(-50%, -50%)' }}
+              className={`z-10 ${grande ? 'w-5 h-5' : 'w-3.5 h-3.5'} rounded-full border-2 border-cyan-300 bg-cyan-500/30 shadow-[0_0_6px_rgba(34,211,238,0.8)] pointer-events-none`}
+            />
+          ))}
+        </>
+      )}
       {joueur && cible != null && plan.pins[cible] && (
         <svg className="absolute inset-0 w-full h-full z-20 pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <line x1={joueur.x} y1={joueur.y} x2={plan.pins[cible].x} y2={plan.pins[cible].y} stroke="#6ee7b7" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
@@ -191,15 +211,20 @@ function dessinerDiagnostic(video, zone, mm, tailleMM) {
   c.width = mm.w; c.height = mm.h;
   const ctx = c.getContext('2d');
   ctx.drawImage(video, zone.x * vw, zone.y * vh, zone.w * vw, zone.h * vh, 0, 0, mm.w, mm.h);
-  const b = mm.signature.boite;
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#facc15';
-  ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1);
+  if (mm.signature?.boite) {
+    const b = mm.signature.boite;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#facc15';
+    ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0 + 1, b.y1 - b.y0 + 1);
+  }
   if (mm.centre) {
     ctx.fillStyle = '#ef4444';
     ctx.beginPath(); ctx.arc(mm.centre.x, mm.centre.y, 4, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = '#22d3ee';
-    ctx.beginPath(); ctx.arc(mm.centre.x, mm.centre.y, RAYON_DISQUE * (tailleMM || 2 * mm.signature.demi + 1), 0, 2 * Math.PI); ctx.stroke();
+    const tRef = tailleMM || (mm.signature ? 2 * mm.signature.demi + 1 : 0);
+    if (tRef) {
+      ctx.strokeStyle = '#22d3ee';
+      ctx.beginPath(); ctx.arc(mm.centre.x, mm.centre.y, RAYON_DISQUE * tRef, 0, 2 * Math.PI); ctx.stroke();
+    }
   }
   return c.toDataURL('image/jpeg', 0.7);
 }
@@ -266,6 +291,11 @@ export default function CartesSanctuaire() {
     return suiv;
   });
 
+  const viderTousFaits = useCallback(() => {
+    setFaitsParPlan({});
+    try { localStorage.removeItem(CLE_FAITS); } catch { /* stockage indisponible */ }
+  }, []);
+
   const duGroupe = useMemo(() => PLANS.filter((p) => p.difficulte === difficulte), [difficulte]);
   const presentes = useMemo(() => new Set(duGroupe.map((p) => p.direction)), [duGroupe]);
   const compte = useMemo(() => {
@@ -275,7 +305,7 @@ export default function CartesSanctuaire() {
   }, [duGroupe]);
   const plans = direction ? duGroupe.filter((p) => p.direction === direction) : duGroupe;
   const plan = ouvert ? PLANS.find((p) => p.id === ouvert) : null;
-  const choisirDifficulte = (id) => { setDifficulte(id); setDirection(null); };
+  const choisirDifficulte = (id) => { setDifficulte(id); setDirection(null); diffRecoRef.current = id; setDiffReco(id); };
 
   // ----- Identification par capture d'écran -----
   const [capture, setCapture] = useState(null);
@@ -286,9 +316,9 @@ export default function CartesSanctuaire() {
   const fichierRef = useRef(null);
   const referencesRef = useRef(null);
 
-  // Difficulté de la partie en cours (null = toutes) : restreint les plans candidats à la reconnaissance.
-  const [diffReco, setDiffReco] = useState(null);
-  const diffRecoRef = useRef(null);
+  // Difficulté de la partie en cours (null = toutes) : synchronisée par défaut sur l'onglet actif (Cauchemar / Chaos).
+  const [diffReco, setDiffReco] = useState('cauchemar-chaos');
+  const diffRecoRef = useRef('cauchemar-chaos');
   // Source : 'minimap' = salle d'arrivée de la minimap en jeu (début de partie) ; 'carte' = carte entière (silhouette).
   const [modeSource, setModeSource] = useState('minimap');
   const modeRef = useRef('minimap');
@@ -366,7 +396,11 @@ export default function CartesSanctuaire() {
             largeur: signature ? signature.largeur : 0,
             hauteur: signature ? signature.hauteur : 0,
             porteOrange: px(pm),
+            porteBleue: px(ps),
             depart: px(p.depart),
+            portails: p.portails
+              ? [...p.portails.sorties.map((q) => ({ ...px(q), out: true })), ...p.portails.entrees.map((q) => ({ ...px(q), out: false }))]
+              : null,
             refPad: signature && signature.masque ? preparerRef(signature.masque, signature.largeur, signature.hauteur, Math.ceil(RAYON_DISQUE * taille) + 2) : null,
           };
         }),
@@ -421,28 +455,37 @@ export default function CartesSanctuaire() {
   const [position, setPosition] = useState(null); // { id, x, y (en % du plan), source: 'minimap' | 'carte' }
   const [enPause, setEnPause] = useState(false); // minimap non visible (inventaire, menu...) : analyse suspendue
   const [phaseAuto, setPhaseAuto] = useState(1); // 1 = lecture de la minimap ; 2 = suivi continu minimap + carte
+  const [verrouAuto, setVerrouAuto] = useState(false);
+  const [msgAuto, setMsgAuto] = useState(null);
   const sessionRef = useRef(null); // { flux, video, minuteur, histo1, histo2, verrou, occupe, dernierStable }
 
-  const reinitialiserAuto = () => {
-    setResultats(null); setPlanDetecte(null); setSalle(null);
-    setPhaseAuto(1); setPosition(null);
-    const s = sessionRef.current;
-    if (s) { s.histo1 = []; s.histo2 = []; s.verrou = null; s.dernierStable = null; s.centre = null; s.tailleMM = null; s.hyps = null; s.courant = null; s.force = null; s.manuel = false; s.filtre = null; s.tHisto1 = null; s.tMesure = null; s.tDerniereMesure = null; s.tPos = null; }
-    exclusRef.current = new Set(); setExclus([]); setVerrouille(null);
+  const viderEtatSession = (s) => {
+    if (!s) return;
+    s.histo1 = []; s.histo2 = []; s.verrou = null; s.dernierStable = null; s.centre = null; s.tailleMM = null;
+    s.hyps = null; s.courant = null; s.force = null; s.manuel = false; s.filtre = null; s.tHisto1 = null;
+    s.tMesure = null; s.tDerniereMesure = null; s.tPos = null; s.departConfirme = false; s.recalageTardifFait = false;
+    s.confirmCarte = 0; s.idCarteConfirm = null; s.tDerniereMM = null; s.aQuitteDepart = false;
+    s.nbPorteOrangeReset = 0; s.passesTardif = 0; s.tDebutSuivi = null; s.dernierePosDist = 0;
   };
+  const reinitialiserAuto = useCallback(() => {
+    setResultats(null); setPlanDetecte(null); setSalle(null);
+    setPhaseAuto(1); setPosition(null); setVerrouAuto(false); setMsgAuto(null);
+    viderEtatSession(sessionRef.current);
+    exclusRef.current = new Set(); setExclus([]); setVerrouille(null);
+  }, []);
   /** Le joueur valide le plan : il est verrouillé (plus de changement automatique), le suivi de position continue dessus. */
   const confirmerPlan = (id) => {
     noterEvt({ evt: 'valide', plan: PLANS.find((x) => x.id === id)?.numero });
     const s = sessionRef.current;
     if (s) s.force = id;
-    setVerrouille(id); setPlanDetecte(id);
+    setVerrouAuto(false); setVerrouille(id); setPlanDetecte(id);
     const p = PLANS.find((x) => x.id === id);
     if (p) voirPlan(p);
   };
   const deverrouiller = () => {
     const s = sessionRef.current;
-    if (s) { s.force = null; s.manuel = false; }
-    setVerrouille(null);
+    if (s) { s.force = null; s.manuel = false; s.confirmCarte = 0; s.idCarteConfirm = null; }
+    setVerrouAuto(false); setVerrouille(null);
   };
   /** Le joueur écarte ce plan : il n'est plus proposé, l'analyse continue sur les autres. */
   const rejeterPlan = (id) => {
@@ -454,9 +497,9 @@ export default function CartesSanctuaire() {
       if (s.hyps) s.hyps = s.hyps.filter((h) => h.id !== id);
       if (s.courant === id) s.courant = null;
       if (s.force === id) s.force = null;
-      s.dernierStable = null;
+      s.dernierStable = null; s.confirmCarte = 0; s.idCarteConfirm = null;
     }
-    setVerrouille((v) => (v === id ? null : v));
+    setVerrouAuto(false); setVerrouille((v) => (v === id ? null : v));
     setPlanDetecte(null); setPosition(null);
   };
   const reintegrerPlans = () => {
@@ -494,8 +537,13 @@ export default function CartesSanctuaire() {
     const num = PLANS.find((x) => x.id === id)?.numero;
     return verrouille === id ? (
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="px-2 py-1 rounded-lg bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold">🔒 Plan {num} validé</span>
+        <span className="px-2 py-1 rounded-lg bg-emerald-600/30 border border-emerald-400 text-emerald-200 font-bold">
+          🔒 Plan {num} {verrouAuto ? 'verrouillé (auto)' : 'validé'}
+        </span>
         <button type="button" onClick={deverrouiller} className="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600">Déverrouiller</button>
+        {verrouAuto && (
+          <button type="button" onClick={() => rejeterPlan(id)} className="px-2 py-1 rounded-lg bg-slate-700 hover:bg-red-700 text-white font-bold">✗ Ce n'est pas celui-ci</button>
+        )}
       </div>
     ) : (
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -591,10 +639,16 @@ export default function CartesSanctuaire() {
     video.srcObject = flux;
     try { await video.play(); } catch { /* lecture auto bloquée : l'analyse attendra les images */ }
     const suiviAsync = creerSuiviAsync();
-    const session = { flux, video, suiviAsync, minuteur: null, rvfc: null, dernierDebut: -1e9, tMesure: null, tUI: null, tPos: null, tHisto1: null, tDerniereMesure: null, histo1: [], histo2: [], verrou: null, occupe: false, dernierStable: null, centre: null, tailleMM: null, hyps: null, courant: null, force: null };
+    const session = {
+      flux, video, suiviAsync, minuteur: null, rvfc: null, dernierDebut: -1e9, tMesure: null, tUI: null, tPos: null,
+      tHisto1: null, tDerniereMesure: null, histo1: [], histo2: [], verrou: null, occupe: false, dernierStable: null,
+      centre: null, tailleMM: null, hyps: null, courant: null, force: null, departConfirme: false,
+      recalageTardifFait: false, confirmCarte: 0, idCarteConfirm: null, tDerniereMM: null, aQuitteDepart: false,
+      nbPorteOrangeReset: 0, passesTardif: 0, tDebutSuivi: null, dernierePosDist: 0,
+    };
     sessionRef.current = session;
     flux.getVideoTracks()[0]?.addEventListener('ended', arreterAuto);
-    setAuto(true); setPhaseAuto(1); setPlanDetecte(null); setResultats(null); setSalle(null); setPosition(null);
+    setAuto(true); setPhaseAuto(1); setPlanDetecte(null); setResultats(null); setSalle(null); setPosition(null); setVerrouAuto(false); setMsgAuto(null);
 
     const dessiner = (largeur, z) => {
       const vw = video.videoWidth, vh = video.videoHeight;
@@ -617,18 +671,17 @@ export default function CartesSanctuaire() {
         if (sessionRef.current !== session) return;
         const zoneMinimap = zoneRef.current || ZONE_PAR_DEFAUT;
         if (majUI) setApercu(dessiner(480, null));
-        const mmBrut = analyseMinimapVideo(video, { zone: zoneMinimap });
+        const mmBrut = analyseMinimapVideo(video, { zone: zoneMinimap, centreAttendu: session.centre });
         // Minimap réellement visible ? Une fois la flèche du joueur repérée, elle reste au même endroit de la minimap.
-        // Si elle n'y est plus (inventaire, menu, cinématique...), l'analyse est mise en pause pour ne pas fausser le suivi.
+        // Dans les couloirs, `signature` peut être null : on s'appuie sur la flèche du joueur et le masque `plein`.
         const flecheAttendue = !!session.centre;
         const flecheOk = !!mmBrut && !!mmBrut.centre && (!flecheAttendue
-          || Math.hypot(mmBrut.centre.x / mmBrut.w - session.centre.x, mmBrut.centre.y / mmBrut.h - session.centre.y) <= 0.08);
+          || Math.hypot(mmBrut.centre.x / mmBrut.w - session.centre.x, mmBrut.centre.y / mmBrut.h - session.centre.y) <= 0.1);
         const mmOk = !!mmBrut && (flecheAttendue ? flecheOk : true);
         const mm = mmOk ? mmBrut : null;
         const signature = mm ? mm.signature : null;
         const observee = observationCarteDepuisVideo(video);
-        // Carte ouverte : les deux portes visibles ET un vecteur compatible avec au moins un plan candidat (sinon fausse détection :
-        // décor du jeu, minimap...).
+        // Carte ouverte : les deux portes visibles ET un vecteur compatible avec au moins un plan candidat (sinon fausse détection).
         const carte = observee && observee.vecteur && candidats(refs).some((r) => scoreCarte(observee, r) >= 0.6) ? observee : null;
 
         if (!mm && flecheAttendue && !carte) {
@@ -636,17 +689,45 @@ export default function CartesSanctuaire() {
           setDiag((d) => (d ? { ...d, pause: true } : d));
           return;
         }
+        const pausePrecedente = session.tDerniereMM !== null ? Math.max(0, tSec - session.tDerniereMM) : 0;
+        if (mm) session.tDerniereMM = tSec;
         setEnPause(false);
-        // La flèche du joueur reste au même endroit de la minimap : on retient sa position dès qu'elle est vue (même après le verrouillage).
+        // La flèche du joueur reste au même endroit de la minimap : on retient sa position dès qu'elle est vue.
         if (mm && mm.centre) session.centre = { x: mm.centre.x / mm.w, y: mm.centre.y / mm.h };
-        // Phase 1 : lecture de la minimap (en haut à gauche) jusqu'à une salle d'arrivée stable, qui est alors verrouillée.
+
+        const porteOrangeProche = !!(mm?.portes?.orange && mm?.centre
+          && Math.hypot(mm.portes.orange.x - mm.centre.x, mm.portes.orange.y - mm.centre.y)
+            <= (mm.signature ? 2.4 * mm.signature.demi : 0.35 * Math.min(mm.w, mm.h)));
+        if (porteOrangeProche) session.departConfirme = true;
+
+        // Détection automatique d'une nouvelle partie : retour à une porte orange (ou autre carte au départ) après absence/éloignement.
+        if (session.aQuitteDepart) {
+          const cartePrelim = carte && carte.vecteur ? classerAuto(refs, { sorties: null, carte }).liste : null;
+          const topCarte = cartePrelim?.[0];
+          const secCarte = cartePrelim?.[1];
+          const autreCarteDepart = !!(pausePrecedente >= 6 && topCarte && topCarte.score >= 0.82
+            && (topCarte.score - (secCarte?.score || 0)) >= 0.14 && session.force && topCarte.id !== session.force
+            && (!carte.joueur || Math.hypot(carte.joueur.x, carte.joueur.y) < 1.0));
+          const retourOrangeLointain = !!(porteOrangeProche && pausePrecedente >= 2.5 && session.dernierePosDist > 4);
+          if (retourOrangeLointain) session.nbPorteOrangeReset = (session.nbPorteOrangeReset || 0) + 1;
+          else if (!porteOrangeProche) session.nbPorteOrangeReset = 0;
+          if ((porteOrangeProche && pausePrecedente >= 6) || session.nbPorteOrangeReset >= 4 || autreCarteDepart) {
+            viderEtatSession(session);
+            exclusRef.current = new Set(); setExclus([]); setVerrouille(null); setVerrouAuto(false);
+            setResultats(null); setPlanDetecte(null); setSalle(null); setPhaseAuto(1); setPosition(null);
+            viderTousFaits();
+            if (mm && mm.centre) session.centre = { x: mm.centre.x / mm.w, y: mm.centre.y / mm.h };
+            if (porteOrangeProche) session.departConfirme = true;
+            setMsgAuto('🔄 Nouvelle partie détectée — suivi et objectifs réinitialisés.');
+          }
+        }
+
+        // Phase 1 : lecture de la minimap jusqu'à une salle d'arrivée stable (ou transition en suivi si lancé en couloir).
         if (session.verrou === null) {
-          // Le joueur est dans la salle d'arrivée : on retient sa flèche (centre fixe de la minimap) et la taille de la salle (échelle).
-          if (mm && !session.manuel) session.tailleMM = 2 * mm.signature.demi + 1;
-          // Vote de stabilité : un échantillon toutes les ~0,35 s (le réglage fenêtre 4 / 2 votes date d'une analyse à 2,5 images/s).
+          if (mm && mm.signature && !session.manuel) session.tailleMM = 2 * mm.signature.demi + 1;
           if (session.tHisto1 === null || tSec - session.tHisto1 >= 0.35) {
             session.tHisto1 = tSec;
-            session.histo1.push(signature ? { id: signature.sorties || '-', score: 1 } : null);
+            session.histo1.push(signature ? { id: signature.sorties || '-', score: 1 } : (mm ? { id: '-', score: 1 } : null));
             if (session.histo1.length > 20) session.histo1.shift();
             const stable1 = planStable(session.histo1, { fenetre: 4, minVotes: 2 });
             if (stable1) { session.verrou = stable1 === '-' ? '' : stable1; setPhaseAuto(2); }
@@ -657,7 +738,6 @@ export default function CartesSanctuaire() {
         let resultat = classerAuto(refs, { sorties, carte });
 
         // Suivi multi-hypothèses : le joueur est suivi sur chaque plan candidat, seul le vrai plan continue à correspondre.
-        // Position donnée à la main sans échelle connue (analyse lancée en cours de partie) : on la déduit de la minimap autour du point.
         if (session.manuel && !session.tailleMM && mm && mm.centre && session.hyps) {
           const hm = session.hyps.find((x) => x.id === session.force);
           const rm = refs.find((x) => x.id === session.force);
@@ -666,22 +746,42 @@ export default function CartesSanctuaire() {
             if (c) session.tailleMM = c.taille;
           }
         }
-        const suiviPossible = !pivoteRef.current && mm && session.centre && session.tailleMM && (session.verrou !== null || !!session.force);
+        const suiviPossible = !pivoteRef.current && mm && session.centre && (session.tailleMM || !session.departConfirme) && (session.verrou !== null || !!session.force);
         if (suiviPossible) {
-          if (!session.hyps) session.hyps = creerHypotheses(candidats(refs));
+          if (session.tDebutSuivi === null) session.tDebutSuivi = tSec;
           const centrePx = { x: session.centre.x * mm.w, y: session.centre.y * mm.h };
-          // Le recalage (partie la plus coûteuse) tourne dans un Web Worker. `dt` : temps écoulé depuis le recalage précédent, pour
-          // prédire la position (fenêtre de recherche centrée sur l'endroit attendu) et garder des compteurs indépendants de la cadence.
+          if (!session.hyps) {
+            if (session.departConfirme) {
+              session.hyps = creerHypotheses(candidats(refs), session.verrou ? { sortiesDepart: session.verrou, scoreSalleFn: scoreSalle } : undefined);
+            } else if (!session.tailleMM) {
+              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, null);
+              session.hyps = init.hyps;
+              session.tailleMM = init.tailleMM;
+              session.recalageTardifFait = true;
+            } else {
+              session.hyps = creerHypotheses(candidats(refs));
+            }
+          }
+          // Le recalage (partie la plus coûteuse) tourne dans un Web Worker.
           const dtMes = session.tMesure === null ? 0 : Math.max(0.001, Math.min(1, tSec - session.tMesure));
           session.tMesure = tSec;
           const envoyees = session.hyps;
-          const maj = await suiviAsync.actualiser(envoyees, refs, mm, centrePx, session.tailleMM, { globalPour: session.force, dt: dtMes });
+          const maj = await suiviAsync.actualiser(envoyees, refs, mm, centrePx, session.tailleMM || 75, { globalPour: session.force, dt: dtMes });
           if (sessionRef.current !== session) return;
-          // Si le joueur a replacé sa position (ou changé de plan) pendant le calcul, ce résultat est périmé : on le jette.
           if (session.hyps === envoyees) session.hyps = maj;
+          // Lancement tardif : si la porte orange n'a jamais été confirmée et que le score reste faible, tenter un recalage global une fois.
+          if (!session.departConfirme && !session.force && !session.recalageTardifFait && session.hyps?.length) {
+            session.passesTardif = (session.passesTardif || 0) + 1;
+            const top0 = classerHypotheses(session.hyps)[0];
+            if (session.passesTardif >= 6 && top0 && top0.ticks >= 4 && top0.score < 0.56) {
+              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, session.tailleMM || 75);
+              session.hyps = init.hyps;
+              if (!session.tailleMM) session.tailleMM = init.tailleMM;
+              session.recalageTardifFait = true;
+            }
+          }
           const avant = session.hyps;
           session.hyps = elaguer(session.hyps, { ecart: 0.15, minTicks: 4, garder: 2 });
-          // Le plan validé par le joueur n'est jamais écarté : on continue à le suivre pour afficher la position.
           const valide = session.force && avant.find((h) => h.id === session.force);
           if (valide && !session.hyps.includes(valide)) session.hyps.push(valide);
           session.courant = decision(session.hyps, { courant: session.courant, marge: 0.04, minTicks: 3 });
@@ -695,8 +795,39 @@ export default function CartesSanctuaire() {
           afficher(resultat, sorties !== null ? { sorties } : null);
         }
 
-        // Plan décidé : carte ouverte (vecteur entre les portes) > suivi multi-hypothèses > salle d'arrivée si un seul plan convient.
+        // Auto-verrouillage haute confiance (via carte ouverte 2× de suite, ou via suivi minimap net après éloignement du départ).
         const tete = resultat.liste[0];
+        const second = resultat.liste[1];
+        if (!session.force) {
+          let idAuto = null;
+          if (carte && carte.vecteur && tete && tete.score >= 0.8 && (tete.score - (second?.score || 0)) >= 0.12) {
+            session.confirmCarte = session.idCarteConfirm === tete.id ? (session.confirmCarte || 0) + 1 : 1;
+            session.idCarteConfirm = tete.id;
+            if (session.confirmCarte >= 2) idAuto = tete.id;
+          } else if (carte && carte.vecteur) {
+            session.confirmCarte = 0;
+            session.idCarteConfirm = null;
+          }
+          if (!idAuto && suiviPossible && session.hyps?.length) {
+            const cls = classerHypotheses(session.hyps);
+            const c0 = cls[0], c1 = cls[1];
+            const ref0 = c0 ? refs.find((r) => r.id === c0.id) : null;
+            const distDep0 = c0 && ref0?.depart && ref0?.taille ? Math.hypot(c0.pos.x - ref0.depart.x, c0.pos.y - ref0.depart.y) / ref0.taille : 0;
+            const ecartOk = cls.length === 1 ? c0.score >= 0.76 : (c0.score - (c1?.score || 0)) >= 0.14;
+            if (c0 && c0.ticks >= 10 && c0.perdus === 0 && c0.score >= 0.78 && distDep0 >= 1.2 && ecartOk) {
+              idAuto = c0.id;
+            }
+          }
+          if (idAuto) {
+            session.force = idAuto;
+            setVerrouille(idAuto);
+            setVerrouAuto(true);
+            setPlanDetecte(idAuto);
+            setMsgAuto(null);
+          }
+        }
+
+        // Plan décidé : carte ouverte (vecteur entre les portes) > suivi multi-hypothèses > salle d'arrivée si un seul plan convient.
         const parCarte = carte && tete && tete.score >= 0.6 ? tete.id : null;
         const parSalle = !suiviPossible && !carte && resultat.exacts && resultat.exacts.length === 1 ? resultat.exacts[0] : null;
         const decide = session.force || parCarte || session.courant || parSalle || null;
@@ -738,6 +869,9 @@ export default function CartesSanctuaire() {
           if (mesure) session.tDerniereMesure = tSec;
           const sansMesureS = session.tDerniereMesure === null ? Infinity : tSec - session.tDerniereMesure;
           if (lisse.init && sansMesureS <= SANS_MESURE_MAX_S) {
+            const distDep = ref.depart && ref.taille ? Math.hypot(lisse.x - ref.depart.x, lisse.y - ref.depart.y) / ref.taille : 0;
+            session.dernierePosDist = distDep;
+            if (distDep > 2.5 || (session.tDebutSuivi !== null && tSec - session.tDebutSuivi >= 25)) session.aQuitteDepart = true;
             posEnreg = { x: +lisse.x.toFixed(1), y: +lisse.y.toFixed(1), rayon: +lisse.rayon.toFixed(1), source: sourcePos, mesure: mesure ? { x: +mesure.x.toFixed(1), y: +mesure.y.toFixed(1), c: +mesure.c.toFixed(2) } : null };
             // vx, vy (% du plan par seconde) et t (ms) : l'affichage prolonge le point entre deux mises à jour (PointJoueur).
             if (session.tPos === null || tSec - session.tPos >= INTERVALLE_POSITION_S) {
@@ -761,7 +895,7 @@ export default function CartesSanctuaire() {
           video: `${video.videoWidth}×${video.videoHeight}`,
           zone: zoneMinimap,
           zonePersonnalisee: !!zoneRef.current,
-          minimap: mm ? { sorties: mm.signature.sorties, tailleSalle: 2 * mm.signature.demi + 1, joueurTrouve: !!mm.centre, centre: mm.centre } : null,
+          minimap: mm ? { sorties: mm.signature ? mm.signature.sorties : null, tailleSalle: mm.signature ? 2 * mm.signature.demi + 1 : null, joueurTrouve: !!mm.centre, centre: mm.centre, couloir: !mm.signature, lumMin: mm.lumMin } : null,
           verrou: session.verrou,
           calibrage: { tailleDepart: session.tailleMM, centreFleche: session.centre },
           suiviPossible: !!suiviPossible,
@@ -823,7 +957,7 @@ export default function CartesSanctuaire() {
       }
     };
     planifier();
-  }, [arreterAuto, references, classerAuto, afficher]);
+  }, [arreterAuto, references, classerAuto, afficher, viderTousFaits]);
 
   useEffect(() => arreterAuto, [arreterAuto]);
 
@@ -899,6 +1033,7 @@ export default function CartesSanctuaire() {
             {planDetecte
               ? `Plan ${PLANS.find((x) => x.id === planDetecte)?.numero} détecté.`
               : 'Aucun plan unique pour l\'instant.'}
+            {msgAuto && <b className="ml-2 text-sky-300">{msgAuto}</b>}
             <button type="button" onClick={reinitialiserAuto} className="ml-2 underline text-slate-400 hover:text-white">Relancer l'analyse</button>
             <button type="button" onClick={basculerEnreg} className={`ml-3 px-2 py-0.5 rounded-lg font-bold ${enregistre ? 'bg-red-600 text-white' : 'bg-slate-700 text-slate-200 hover:bg-slate-600'}`}
               title="Enregistre une image de la minimap par seconde et les positions calculées dans un fichier à me transmettre">
@@ -966,7 +1101,7 @@ export default function CartesSanctuaire() {
               {apercuDiag && <img src={apercuDiag} alt="Minimap analysée" className="max-h-44 rounded border border-slate-600 self-start" />}
               <div className="flex-1 space-y-0.5">
                 <p>Écran partagé : {diag.video} — zone minimap {diag.zonePersonnalisee ? 'dessinée' : 'par défaut'} ({Math.round(diag.zone.x * 100)} %, {Math.round(diag.zone.y * 100)} %, {Math.round(diag.zone.w * 100)} × {Math.round(diag.zone.h * 100)} %)</p>
-                <p>Minimap : {diag.minimap ? `salle trouvée, ${diag.minimap.sorties ? libelleSorties(diag.minimap.sorties) : 'aucune sortie'}, taille ${diag.minimap.tailleSalle} px, flèche du joueur ${diag.minimap.joueurTrouve ? 'trouvée' : 'NON trouvée'}` : 'aucune salle détectée (zone mal placée ?)'}</p>
+                <p>Minimap : {diag.minimap ? `${diag.minimap.couloir ? 'couloir (sans salle carrée)' : `salle trouvée, ${diag.minimap.sorties ? libelleSorties(diag.minimap.sorties) : 'aucune sortie'}, taille ${diag.minimap.tailleSalle} px`}, flèche du joueur ${diag.minimap.joueurTrouve ? 'trouvée' : 'NON trouvée'}, seuil ${diag.minimap.lumMin}` : 'aucune minimap détectée (zone mal placée ?)'}</p>
                 <p>Salle verrouillée : {diag.verrou === null ? 'pas encore' : libelleSorties(diag.verrou)}</p>
                 <p>Carte entière : {diag.carte ? `porte orange trouvée, porte bleue ${diag.carte.vecteur ? 'trouvée' : 'non'}, joueur ${diag.carte.joueur ? 'trouvé' : 'non'}` : 'non détectée (carte fermée)'}{diag.carte && !diag.carte.acceptee ? ' — ignorée (incohérente avec les plans)' : ''}</p>
                 <p>Suivi : {diag.hypotheses ? `${diag.restantes} plan(s) en lice` : 'pas encore lancé'}{diag.decide ? ` — décidé : plan ${diag.decide}` : ''} — analyse en {diag.ms} ms</p>
@@ -1057,6 +1192,14 @@ export default function CartesSanctuaire() {
               {label}
             </li>
           ))}
+          <li className="flex items-center gap-2">
+            <span className="inline-block w-4 h-4 rounded-full border-2 border-cyan-300 bg-cyan-500/30" aria-hidden="true" />
+            Arrivée de portail (plans 71–80)
+          </li>
+          <li className="flex items-center gap-2">
+            <span className="inline-block w-4 h-4 rounded-full border border-dashed border-cyan-300/80 bg-purple-950/60" aria-hidden="true" />
+            Départ possible de portail (plans 71–80)
+          </li>
         </ul>
       </div>
 

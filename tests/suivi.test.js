@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { preparerRef, RAYON_DISQUE } from '../src/lib/localisation.js';
-import { creerHypotheses, actualiserHypotheses, classerHypotheses, decision, elaguer, calibrerEchelle } from '../src/lib/suivi.js';
+import { creerHypotheses, actualiserHypotheses, classerHypotheses, decision, elaguer, calibrerEchelle, recalageGlobalInitial } from '../src/lib/suivi.js';
 
 const TAILLE = 30;
 
@@ -111,4 +111,29 @@ test('suivi : perdu, le plan validé est retrouvé sur tout le plan (globalPour)
   actualiserHypotheses(hyps, refs, minimap(vrai, 150, 40), { x: 120, y: 120 }, TAILLE * 3, { globalPour: 'vrai' });
   assert.ok(Math.hypot(hyps[0].pos.x - 150, hyps[0].pos.y - 40) <= 3, JSON.stringify(hyps[0].pos));
   assert.equal(hyps[0].perdus, 0);
+});
+
+test('suivi : téléportation par portail recalée dès la première mesure', () => {
+  const w = 260, h = 180;
+  const m = new Uint8Array(w * h);
+  const rect = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) m[y * w + x] = 1; };
+  // Salle de départ isolée à gauche + îlot d'arrivée asymétrique loin à droite (hors de RAYON_SUIVI)
+  rect(15, 20, 45, 50);
+  rect(180, 110, 215, 140); rect(215, 120, 245, 128); rect(190, 140, 198, 165);
+  const p = { m, w, h, depart: { x: 30, y: 35 } };
+  const ref = { ...reference('port', p), portails: [{ x: 198, y: 125, out: true }] };
+  const hyps = creerHypotheses([ref]);
+  actualiserHypotheses(hyps, [ref], minimap(p, 198, 125), { x: 120, y: 120 }, TAILLE * 3);
+  assert.equal(hyps[0].perdus, 0);
+  assert.ok(Math.hypot(hyps[0].pos.x - 198, hyps[0].pos.y - 125) <= 3, JSON.stringify(hyps[0].pos));
+});
+
+test('recalageGlobalInitial : retrouve la position loin du départ (lancement tardif)', () => {
+  const vrai = plan(false);
+  const ref = reference('vrai', vrai);
+  const { hyps, tailleMM } = recalageGlobalInitial([ref], minimap(vrai, 195, 65), { x: 120, y: 120 }, TAILLE * 3);
+  assert.equal(tailleMM, TAILLE * 3);
+  assert.equal(hyps.length, 1);
+  assert.equal(hyps[0].perdus, 0);
+  assert.ok(Math.hypot(hyps[0].pos.x - 195, hyps[0].pos.y - 65) <= 3, JSON.stringify(hyps[0].pos));
 });

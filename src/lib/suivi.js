@@ -13,11 +13,23 @@ export const CORR_MIN = 0.5;
 /** Poids de la mesure courante dans le score cumulé (moyenne glissante exponentielle). */
 const ALPHA = 0.2;
 
-/** Une hypothèse par plan : position (px miniature) au départ = porte orange, score cumulé nul. */
-export function creerHypotheses(refs) {
-  return refs
-    .filter((r) => r.refPad && r.depart && r.taille)
-    .map((r) => ({ id: r.id, pos: { x: r.depart.x, y: r.depart.y }, score: 0, corr: 0, ticks: 0, perdus: 0 }));
+/**
+ * Une hypothèse par plan : position (px miniature) au départ = porte orange.
+ * Avec `sortiesDepart` et `scoreSalleFn`, écarte d'emblée les plans incompatibles (s'il en reste au moins un) et donne un léger bonus initial.
+ */
+export function creerHypotheses(refs, { sortiesDepart = null, scoreSalleFn = null } = {}) {
+  const valides = refs.filter((r) => r.refPad && r.depart && r.taille);
+  let retenus = valides;
+  if (sortiesDepart !== null && typeof scoreSalleFn === 'function') {
+    const compatibles = valides.filter((r) => r.signature && scoreSalleFn(sortiesDepart, r.signature.sorties) > 0);
+    if (compatibles.length > 0) retenus = compatibles;
+  }
+  return retenus.map((r) => {
+    const bonus = sortiesDepart !== null && typeof scoreSalleFn === 'function' && r.signature
+      ? 0.1 * scoreSalleFn(sortiesDepart, r.signature.sorties)
+      : 0;
+    return { id: r.id, pos: { x: r.depart.x, y: r.depart.y }, score: bonus, corr: 0, ticks: 0, perdus: 0 };
+  });
 }
 
 /** Position attendue après `dt` secondes d'après la vitesse estimée de l'hypothèse (déplacement borné : le suivi reste prudent). */
@@ -55,12 +67,25 @@ export function actualiserHypotheses(hyps, refs, mm, centre, tailleMM, { pas = 2
     const f = h.facteur || 1;
     h.passes = (h.passes || 0) + 1;
     const ech = echantillonnerMinimap(mm.plein, mm.w, mm.h, centre, (f * r.taille) / tailleMM, RAYON_DISQUE * r.taille, pas);
-    // Plan validé par le joueur et suivi perdu depuis quelques mesures : on cherche sur tout le plan (exigence de corrélation plus forte).
-    const reperdu = h.id === globalPour && h.perdus >= 4;
+    // Plan validé (ou duel final) et suivi perdu depuis quelques mesures : on cherche sur tout le plan (exigence plus forte).
+    const reperdu = (h.id === globalPour && h.perdus >= 3) || (hyps.length <= 2 && h.perdus >= 5);
     let res = reperdu
       ? localiser(ech, r.refPad, { pas: 2 })
       : localiser(ech, r.refPad, { autour: predire(h, r, dt), rayon: RAYON_SUIVI * r.taille, pas: 2 });
-    if (reperdu && res && res.corr < 0.7) res = null;
+    if (reperdu && res && res.corr < 0.68) res = null;
+    // Recalage instantané sur les portails (plans 71–80) dès que la corrélation locale baisse (évite de rester collé à une salle similaire).
+    if (!reperdu && r.portails && r.portails.length && (!res || res.corr < 0.78)) {
+      const rPortRayon = Math.max(4, Math.round(1.3 * r.taille));
+      let meilleurPort = null;
+      for (const p of r.portails) {
+        const rp = localiser(ech, r.refPad, { autour: p, rayon: rPortRayon, pas: 2 });
+        if (rp && (!meilleurPort || rp.corr > meilleurPort.corr)) meilleurPort = rp;
+      }
+      if (meilleurPort && meilleurPort.corr >= 0.6 && meilleurPort.corr > (res ? res.corr + 0.08 : 0)) {
+        res = meilleurPort;
+        h.vx = 0; h.vy = 0;
+      }
+    }
     if (res && res.corr >= CORR_MIN) {
       // Précision : l'échelle de la minimap n'est connue qu'à ±1 px près. On l'affine (±6 %) et on resserre le disque (pas 1).
       // Coûteux (5 recherches au lieu d'une) : une fois l'échelle stable, on ne le refait que de temps en temps.
@@ -149,4 +174,37 @@ export function calibrerEchelle(h, r, mm, centre, { de = 20, a = 170 } = {}) {
   // Plateau de corrélation (des masques binaires donnent plusieurs échelles quasi équivalentes) : on prend le milieu.
   const plateau = essais.filter((e) => e.corr >= max - 0.01);
   return { taille: plateau[Math.floor((plateau.length - 1) / 2)].taille, corr: max };
+}
+
+/**
+ * Lancement tardif en cours de partie : cherche globalement la position du joueur sur chaque plan candidat
+ * (avec plusieurs échelles de repli si `tailleMM` est absente). Renvoie `{ hyps, tailleMM }`.
+ */
+export function recalageGlobalInitial(refs, mm, centre, tailleMM = null) {
+  const tailles = tailleMM ? [tailleMM] : [55, 80, 110];
+  const valides = refs.filter((r) => r.refPad && r.taille);
+  const scoreParTaille = new Map(tailles.map((t) => [t, 0]));
+  const hyps = [];
+  for (const r of valides) {
+    let meilleur = null;
+    let meilleureTaille = tailles[0];
+    for (const t of tailles) {
+      const ech = echantillonnerMinimap(mm.plein, mm.w, mm.h, centre, r.taille / t, RAYON_DISQUE * r.taille, 2);
+      const res = localiser(ech, r.refPad, { pas: 2 });
+      if (res) {
+        scoreParTaille.set(t, scoreParTaille.get(t) + Math.max(0, res.corr));
+        if (!meilleur || res.corr > meilleur.corr) { meilleur = res; meilleureTaille = t; }
+      }
+    }
+    const corr = meilleur ? Math.max(0, meilleur.corr) : 0;
+    const pos = meilleur ? { x: meilleur.fx ?? meilleur.x, y: meilleur.fy ?? meilleur.y } : (r.depart || { x: 0, y: 0 });
+    hyps.push({ id: r.id, pos, score: corr, corr, ticks: 1, perdus: corr >= CORR_MIN ? 0 : 1, _t: meilleureTaille });
+  }
+  let tailleRetenue = tailles[0];
+  if (!tailleMM && tailles.length > 1) {
+    let maxS = -1;
+    for (const [t, s] of scoreParTaille.entries()) if (s > maxS) { maxS = s; tailleRetenue = t; }
+  }
+  hyps.forEach((h) => { delete h._t; });
+  return { hyps, tailleMM: tailleRetenue };
 }

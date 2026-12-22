@@ -7,8 +7,8 @@
  * Logique pure (sans React), testée par `npm test`.
  */
 
-/** Rayon du disque comparé, en tailles de salle de départ. */
-export const RAYON_DISQUE = 0.75;
+/** Rayon du disque comparé, en tailles de salle de départ (élargi pour voir au-delà des murs de la salle). */
+export const RAYON_DISQUE = 1.05;
 
 /** Miniature préparée : masque entouré d'une marge de `marge` pixels pour éviter les tests de bords. */
 export function preparerRef(masque, w, h, marge) {
@@ -98,7 +98,15 @@ export function localiser(ech, ref, { autour = null, rayon = 0, pas: pasDemande 
  * × taille de la salle de départ du plan. `ref` : { porteOrange: {x, y} (px), taille }. null si le joueur n'est pas visible.
  */
 export function positionDepuisCarte(obs, ref) {
-  if (!obs || !obs.joueur || !ref || !ref.porteOrange || !ref.taille) return null;
+  if (!obs || !ref || !ref.porteOrange) return null;
+  if (obs.joueurPx && obs.dPortes > 10 && ref.porteBleue) {
+    const dRef = Math.hypot(ref.porteBleue.x - ref.porteOrange.x, ref.porteBleue.y - ref.porteOrange.y);
+    if (dRef > 10) {
+      const echelle = dRef / obs.dPortes;
+      return { x: ref.porteOrange.x + obs.joueurPx.dx * echelle, y: ref.porteOrange.y + obs.joueurPx.dy * echelle };
+    }
+  }
+  if (!obs.joueur || !ref.taille) return null;
   return { x: ref.porteOrange.x + obs.joueur.x * ref.taille, y: ref.porteOrange.y + obs.joueur.y * ref.taille };
 }
 

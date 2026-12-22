@@ -243,4 +243,17 @@ test('sanctuaire : plans complets, portes présentes et miniatures existantes', 
   }
   assert.ok(existsSync(new URL('../public/aniimo/sanctuaire/marks/boss.webp', import.meta.url)), 'Icône boss.webp absente');
   assert.equal(SANCTUAIRE_PLANS.filter((p) => p.boss).length, 13, '13 plans avec boss attendus');
+
+  const avecPortails = SANCTUAIRE_PLANS.filter((p) => p.portails);
+  assert.deepEqual(avecPortails.map((p) => p.numero), [71, 72, 73, 74, 75, 76, 77, 78, 79, 80]);
+  for (const p of avecPortails) {
+    assert.ok(Array.isArray(p.portails.entrees) && p.portails.entrees.length >= 5, `Plan ${p.numero}: entrees portails`);
+    assert.equal(p.portails.sorties.length, 2, `Plan ${p.numero}: 2 sorties de portails attendues`);
+    for (const pt of [...p.portails.entrees, ...p.portails.sorties]) {
+      assert.ok(pt.x >= 0 && pt.x <= 100 && pt.y >= 0 && pt.y <= 100, `Plan ${p.numero}: coordonnée portail hors bornes`);
+    }
+  }
+  for (const p of SANCTUAIRE_PLANS.filter((x) => !x.portails)) {
+    assert.equal(p.portails, null, `Plan ${p.numero}: portails doit être null`);
+  }
 });

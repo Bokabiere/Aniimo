@@ -287,21 +287,61 @@ const plusGrandeTache = (rgba, w, h, test) => taches(rgba, w, h, test)[0] || nul
 const estJauneJoueur = (t, s, v) => t >= 48 && t <= 62 && s > 0.35 && v > 0.85;
 
 /**
- * Centre du joueur sur une image de minimap : la flèche jaune située dans la salle `boite` {x0,x1,y0,y1}
- * (l'icône de soleil, jaune aussi, est hors de la salle). null si introuvable.
+ * Centre du joueur sur une image de minimap : la flèche jaune attendue près de `attendu` {x, y}, sinon dans la salle `boite`
+ * {x0,x1,y0,y1} (l'icône de soleil, jaune aussi, est hors de la salle), sinon sur le sol praticable `plein` (cas d'un couloir).
  */
-export function centreJoueur(rgba, w, h, boite) {
-  const t = taches(rgba, w, h, estJauneJoueur)
-    .filter((c) => !boite || (c.x >= boite.x0 && c.x <= boite.x1 && c.y >= boite.y0 && c.y <= boite.y1));
-  return t.length ? { x: t[0].x, y: t[0].y } : null;
+export function centreJoueur(rgba, w, h, boite, { plein = null, attendu = null } = {}) {
+  const tous = taches(rgba, w, h, estJauneJoueur);
+  if (attendu) {
+    const seuil = 0.1 * Math.max(w, h);
+    let meilleur = null;
+    let dMin = Infinity;
+    for (const c of tous) {
+      if (c.aire < 4) continue;
+      const d = Math.hypot(c.x - attendu.x, c.y - attendu.y);
+      if (d <= seuil && d < dMin) { dMin = d; meilleur = c; }
+    }
+    if (meilleur) return { x: meilleur.x, y: meilleur.y };
+  }
+  if (boite) {
+    const dansBoite = tous.filter((c) => c.x >= boite.x0 && c.x <= boite.x1 && c.y >= boite.y0 && c.y <= boite.y1);
+    if (dansBoite.length) return { x: dansBoite[0].x, y: dansBoite[0].y };
+  }
+  if (plein) {
+    const r = Math.max(4, Math.round(Math.min(w, h) * 0.05));
+    const cx = w / 2, cy = h / 2;
+    let meilleur = null;
+    let dMin = Infinity;
+    for (const c of tous) {
+      if (c.aire < 6) continue;
+      const mx = Math.round(c.x), my = Math.round(c.y);
+      let ok = 0, tot = 0;
+      for (let dy = -r; dy <= r; dy++) {
+        const y = my + dy;
+        if (y < 0 || y >= h) continue;
+        for (let dx = -r; dx <= r; dx++) {
+          const x = mx + dx;
+          if (x < 0 || x >= w) continue;
+          tot++;
+          if (plein[y * w + x]) ok++;
+        }
+      }
+      if (tot > 0 && ok / tot >= 0.12) {
+        const d = Math.hypot(c.x - cx, c.y - cy);
+        if (d < dMin) { dMin = d; meilleur = c; }
+      }
+    }
+    if (meilleur) return { x: meilleur.x, y: meilleur.y };
+  }
+  return null;
 }
 
 /**
  * Seuil de luminosité adapté à l'image : la minimap est plus ou moins sombre selon la zone et les effets de lumière.
- * On part de 72 % du 90e centile de luminosité des pixels peu saturés (le sol éclairé), borné à [105 ; lumMax] : le seuil ne
- * dépasse jamais celui par défaut, il baisse seulement quand l'image est terne.
+ * On part de 72 % du 90e centile de luminosité des pixels peu saturés (le sol éclairé), borné à [plancher ; lumMax] : le seuil ne
+ * dépasse jamais celui par défaut, il baisse seulement quand l'image est terne (salles sans lumière en Cauchemar/Chaos).
  */
-export function lumMinAdaptative(rgba, w, h, { lumMax = 140, satMax = 40, plancher = 105 } = {}) {
+export function lumMinAdaptative(rgba, w, h, { lumMax = 140, satMax = 40, plancher = 78 } = {}) {
   const hist = new Uint32Array(256);
   let n = 0;
   for (let i = 0; i < w * h; i++) {
@@ -329,13 +369,18 @@ export function reperesMinimap(rgba, w, h) {
   };
 }
 
-/** Analyse de la minimap : { signature, plein, w, h, centre, portes } (seuil de luminosité adapté à l'image). */
-export function analyserMinimap(rgba, w, h) {
-  const lumMin = Math.min(SEUILS.minimap.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.minimap.lumMin, satMax: SEUILS.minimap.satMax }));
+/** Analyse de la minimap : { signature, plein, w, h, centre, portes, lumMin } (fonctionne aussi dans un couloir où signature est null). */
+export function analyserMinimap(rgba, w, h, { centreAttendu = null } = {}) {
+  const lumMin = Math.min(SEUILS.minimap.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.minimap.lumMin, satMax: SEUILS.minimap.satMax, plancher: 78 }));
   const masque = masqueClair(rgba, w, h, { ...SEUILS.minimap, lumMin });
+  const plein = remplirTrous(masque, w, h);
+  let nbSol = 0;
+  for (let i = 0; i < plein.length; i++) nbSol += plein[i];
+  if (nbSol < w * h * 0.005 || nbSol > w * h * 0.9) return null;
   const signature = signatureSalle(masque, w, h);
-  if (!signature) return null;
-  return { signature, plein: remplirTrous(masque, w, h), w, h, centre: centreJoueur(rgba, w, h, signature.boite), portes: reperesMinimap(rgba, w, h), lumMin };
+  const centre = centreJoueur(rgba, w, h, signature ? signature.boite : null, { plein, attendu: centreAttendu });
+  if (!signature && !centre) return null;
+  return { signature, plein, w, h, centre, portes: reperesMinimap(rgba, w, h), lumMin };
 }
 
 /**
@@ -354,22 +399,40 @@ export function reperesPortes(rgba, w, h) {
 }
 
 /**
- * Observation d'une capture de la CARTE : sorties de la salle de départ + vecteurs porte orange → porte bleue et
- * porte orange → joueur, exprimés en « tailles de salle de départ » (indépendants du zoom). null sans porte orange.
+ * Observation d'une capture de la CARTE : sorties de la salle de départ, vecteurs porte orange → porte bleue et
+ * porte orange → joueur, et croquis léger des salles explorées pour départager les plans au vecteur proche. null sans porte orange.
  */
 export function observerCarte(rgba, w, h) {
   const { orange, bleu } = reperesPortes(rgba, w, h);
   if (!orange) return null;
-  const sig = signatureSalle(masqueClair(rgba, w, h, SEUILS.carte), w, h, { ancre: orange });
+  const lumMin = Math.min(SEUILS.carte.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.carte.lumMin, satMax: SEUILS.carte.satMax, plancher: 65 }));
+  const masque = masqueClair(rgba, w, h, { ...SEUILS.carte, lumMin });
+  const sig = signatureSalle(masque, w, h, { ancre: orange });
   if (!sig) return null;
   const taille = 2 * sig.demi + 1;
+  const plein = remplirTrous(masque, w, h, Math.max(3, Math.round(Math.max(w, h) * 0.03)));
+  const pas = Math.max(3, Math.round(taille / 4));
+  let croquis = [];
+  for (let y = 0; y < h; y += pas) {
+    for (let x = 0; x < w; x += pas) {
+      if (plein[y * w + x]) croquis.push({ dx: x - orange.x, dy: y - orange.y });
+    }
+  }
+  if (croquis.length > 400) {
+    croquis.sort((a, b) => (a.dx * a.dx + a.dy * a.dy) - (b.dx * b.dx + b.dy * b.dy));
+    croquis = croquis.slice(0, 400);
+  }
   const fleche = plusGrandeTache(rgba, w, h, estJauneJoueur);
   const rel = (p) => ({ x: (p.x - orange.x) / taille, y: (p.y - orange.y) / taille });
+  const joueurPx = fleche && fleche.aire >= Math.max(6, w * h * 0.00004) ? { dx: fleche.x - orange.x, dy: fleche.y - orange.y } : null;
   return {
     sorties: sig.sorties,
     taille,
     vecteur: bleu ? rel(bleu) : null,
-    joueur: fleche && fleche.aire >= Math.max(6, w * h * 0.00004) ? rel(fleche) : null, // flèche jaune du joueur
+    joueur: joueurPx ? rel(fleche) : null, // flèche jaune du joueur
+    croquis,
+    dPortes: bleu ? Math.hypot(bleu.x - orange.x, bleu.y - orange.y) : 0,
+    joueurPx,
   };
 }
 
@@ -381,15 +444,36 @@ export function vecteurPlan(principale, secondaire, taille) {
 
 /**
  * Score 0..1 d'une observation de carte face à un plan : vecteur entre les portes (75 %) + sorties de la salle
- * de départ (25 %). Sans porte bleue découverte, seules les sorties comptent (score plafonné à 0.6).
+ * de départ (25 %), raffiné par la couverture du croquis des salles explorées lorsque `obs.croquis` et `ref.refPad` sont disponibles.
  */
 export function scoreCarte(obs, ref) {
   if (!obs || !ref || !ref.signature) return 0;
   const ss = scoreSorties(obs.sorties, ref.signature.sorties);
-  if (!obs.vecteur || !ref.vecteur) return ss * 0.6;
-  const norme = Math.max(1, Math.hypot(ref.vecteur.x, ref.vecteur.y));
-  const e = Math.hypot(obs.vecteur.x - ref.vecteur.x, obs.vecteur.y - ref.vecteur.y) / norme;
-  return 0.75 * Math.max(0, 1 - e / 0.5) + 0.25 * ss;
+  const avecVecteur = !!(obs.vecteur && ref.vecteur);
+  let base;
+  if (!avecVecteur) {
+    base = ss * 0.6;
+  } else {
+    const norme = Math.max(1, Math.hypot(ref.vecteur.x, ref.vecteur.y));
+    const e = Math.hypot(obs.vecteur.x - ref.vecteur.x, obs.vecteur.y - ref.vecteur.y) / norme;
+    base = 0.75 * Math.max(0, 1 - e / 0.5) + 0.25 * ss;
+  }
+  if (!obs.croquis || obs.croquis.length < 10 || !ref.refPad || !ref.porteOrange) return base;
+  const dRef = ref.porteBleue ? Math.hypot(ref.porteBleue.x - ref.porteOrange.x, ref.porteBleue.y - ref.porteOrange.y) : 0;
+  const echelle = obs.dPortes > 10 && dRef > 10 ? dRef / obs.dPortes : (ref.taille && obs.taille ? ref.taille / obs.taille : 0);
+  if (!echelle) return base;
+  const { data, W, w, h, marge } = ref.refPad;
+  const sol = (x, y) => x >= 0 && y >= 0 && x < w && y < h && data[(y + marge) * W + x + marge] === 1;
+  let ok = 0;
+  for (const pt of obs.croquis) {
+    const px = Math.round(ref.porteOrange.x + pt.dx * echelle);
+    const py = Math.round(ref.porteOrange.y + pt.dy * echelle);
+    if (sol(px, py) || sol(px - 1, py) || sol(px + 1, py) || sol(px, py - 1) || sol(px, py + 1)) ok++;
+  }
+  const couverture = ok / obs.croquis.length;
+  if (avecVecteur) return base < 0.2 ? base : 0.6 * base + 0.4 * couverture;
+  if (obs.croquis.length >= 20) return Math.min(0.85, 0.45 * base + 0.55 * couverture);
+  return base;
 }
 
 /** Classe les plans selon une observation de carte. `references` : [{ id, signature, vecteur }]. */

@@ -159,14 +159,14 @@ export async function signatureDepuisSource(src, { ancre = null, zone = null } =
 /** Observation d'une capture de la carte entière (sorties de la salle de départ + vecteur entre les deux portes). */
 export async function observationCarteDepuisSource(src) {
   const image = await chargerImage(src);
-  const { rgba, w, h } = rgbaDepuisImage(image, 640);
+  const { rgba, w, h } = rgbaDepuisImage(image, 1280);
   return observerCarte(rgba, w, h);
 }
 
-/** Idem pour l'image courante d'un <video> (partage d'écran). */
+/** Idem pour l'image courante d'un <video> (partage d'écran, analysée en 1280 px pour garder des icônes nettes). */
 export function observationCarteDepuisVideo(video) {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
-  const { rgba, w, h } = rgbaDepuisImage(video, 640);
+  const { rgba, w, h } = rgbaDepuisImage(video, 1280);
   return observerCarte(rgba, w, h);
 }
 
@@ -177,9 +177,10 @@ export function signatureDepuisVideo(video, { zone = null } = {}) {
   return signatureDepuisRGBA(rgba, w, h);
 }
 
-/** Analyse de la minimap sur l'image courante d'un <video> : { signature, plein, w, h, centre } ou null. */
-export function analyseMinimapVideo(video, { zone = null } = {}) {
+/** Analyse de la minimap sur l'image courante d'un <video> : { signature, plein, w, h, centre, portes, lumMin } ou null. */
+export function analyseMinimapVideo(video, { zone = null, centreAttendu = null } = {}) {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
   const { rgba, w, h } = rgbaDepuisImage(video, 640, zone);
-  return analyserMinimap(rgba, w, h);
+  const attendu = centreAttendu ? { x: centreAttendu.x * w, y: centreAttendu.y * h } : null;
+  return analyserMinimap(rgba, w, h, { centreAttendu: attendu });
 }
