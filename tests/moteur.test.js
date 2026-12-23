@@ -44,7 +44,7 @@ test('compétences de mon équipe : meilleur niveau par compétence', () => {
 });
 test('équipe incomplète : les compétences manquantes sont nommées', () => {
   const besoins = { 'Fire 3+': 1, 'Water 1+': 2, 'Leisure 3+ Iris family': 1 };
-  assert.deepEqual(competencesManquantes(besoins, { Fire: 2, Water: 1 }), ['Feu niv. 3', 'Loisir niv. 3']);
+  assert.deepEqual(competencesManquantes(besoins, { Fire: 2, Water: 1 }), ['Feu niv. 3', 'Loisir niv. 3 (famille Iris, à vérifier)']);
 });
 test('délai : total connu, sinon rythme, sinon inconnu', () => {
   assert.equal(delaiHeures({ totalHours: 5 }, 0.01), 5);
