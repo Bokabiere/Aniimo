@@ -666,10 +666,13 @@ export default function CartesSanctuaire() {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }, []);
-  const basculerEnreg = () => {
-    if (enregRef.current) { exporterEnreg(); return; }
+  const demarrerEnreg = useCallback(() => {
     enregRef.current = { debut: performance.now(), dernier: -1e9, images: [], evts: [], video: null, zone: null, difficulte: null };
     setEnregistre(true); setNbImages(0);
+  }, []);
+  const basculerEnreg = () => {
+    if (enregRef.current) exporterEnreg();
+    else demarrerEnreg();
   };
 
   const arreterAuto = useCallback(() => {
@@ -709,6 +712,7 @@ export default function CartesSanctuaire() {
       nbPorteOrangeReset: 0, passesTardif: 0, tDebutSuivi: null, dernierePosDist: 0,
     };
     sessionRef.current = session;
+    demarrerEnreg(); // le trajet est toujours enregistré : une partie ratée reste analysable après coup
     flux.getVideoTracks()[0]?.addEventListener('ended', arreterAuto);
     setAuto(true); setPhaseAuto(1); setPlanDetecte(null); setResultats(null); setSalle(null); setPosition(null); setVerrouAuto(false); setMsgAuto(null);
 
@@ -979,9 +983,9 @@ export default function CartesSanctuaire() {
         });
         if (mm && majUI) setApercuDiag(dessinerDiagnostic(video, zoneMinimap, mm, session.tailleMM));
 
-        // Enregistrement du trajet (1 image / s, 300 images au plus).
+        // Enregistrement du trajet (1 image / s ; les 20 dernières minutes sont gardées).
         const enr = enregRef.current;
-        if (enr && enr.images.length < 300 && performance.now() - enr.dernier >= 1000) {
+        if (enr && performance.now() - enr.dernier >= 1000) {
           enr.dernier = performance.now();
           enr.video = enr.video || `${video.videoWidth}x${video.videoHeight}`;
           enr.zone = zoneMinimap; enr.difficulte = diffRecoRef.current;
@@ -996,6 +1000,7 @@ export default function CartesSanctuaire() {
             echelle: session.tailleMM, flecheTrouvee: !!(mm && mm.centre), repere: mm && mm.portes ? { orange: !!mm.portes.orange, bleu: !!mm.portes.bleu } : null,
             pause: !mm,
           });
+          if (enr.images.length > 1200) enr.images.shift();
           setNbImages(enr.images.length);
         }
       } catch (e) {
@@ -1029,7 +1034,7 @@ export default function CartesSanctuaire() {
       }
     };
     planifier();
-  }, [arreterAuto, references, classerAuto, afficher, viderTousFaits, cocherPins]);
+  }, [arreterAuto, demarrerEnreg, references, classerAuto, afficher, viderTousFaits, cocherPins]);
 
   useEffect(() => arreterAuto, [arreterAuto]);
 
