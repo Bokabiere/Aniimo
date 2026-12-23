@@ -25,7 +25,7 @@ self.onmessage = (e) => {
       let carte = null;
       if (plan.lines?.length) {
         const roster = P.roster(P.released(D, undefined), plan, false);
-        carte = self.HomeMap.buildMap(D, plan, { roster, fast: true });
+        carte = self.HomeMap.buildSpaced(D, plan, { roster, fast: true });
       }
       self.postMessage({ id, ok: true, result: { plan, temps, carte } });
     } catch (err) {

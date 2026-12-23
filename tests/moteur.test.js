@@ -133,3 +133,17 @@ test('texte coupé pour tenir dans le bloc, sans sigle ambigu', () => {
   assert.deepEqual(couperTexte('Noix de coco', 7, 3), ['Noix de', 'coco']);
   assert.deepEqual(couperTexte('Fournaise thermique', 6, 2), ['Fourn.', 'therm.']);
 });
+
+test('placement aéré : un passage d’une case entre les installations', () => {
+  for (const niveau of [9, 18, 22]) {
+    const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau }, 0));
+    const carte = H.buildSpaced(D, plan, { roster: P.roster(P.released(D), plan, false), fast: true });
+    assert.equal(carte.gap, 1);
+    assert.equal(carte.unplaced.length + carte.unpowered.length, 0);
+    for (const [i, a] of carte.items.entries()) for (const b of carte.items.slice(i + 1)) {
+      if (a.group && a.group === b.group) continue;   // sous un même appareil : serrées, sinon hors de sa zone
+      const ecart = Math.max(a.x - b.x - b.w, b.x - a.x - a.w, a.y - b.y - b.h, b.y - a.y - a.h);
+      assert.ok(ecart >= 1 - 1e-9, `RV ${niveau} : ${a.facility} / ${b.facility} écart ${ecart}`);
+    }
+  }
+});

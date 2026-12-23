@@ -116,7 +116,7 @@
   }
 
   // Units to place: rigid blocks (a device with its plots, a crop's open plots) and single facilities
-  function units(D, plan) {
+  function units(D, plan, gap = 0) {
     const out = [];
     const recipe = (id) => D.recipes.find((r) => r.id === id);
     const lines = (plan.lines || []).map((l) => Object.assign({}, l, { _recipe: recipe(l.recipeId) }));
@@ -160,7 +160,7 @@
       if (!(n > 0) || !Number.isFinite(n)) continue;   // 0, negative or not a number: an empty block scanned for ever; Infinity: plots without end
       if (!SIZE[l.facility]) { noSize(l.facility, l.recipeId, n); continue; }
       const s = SIZE[l.facility][0], cols = Math.ceil(Math.sqrt(n)), members = [];
-      for (let k = 0; k < n; k++) members.push({ type: "plot", facility: l.facility, recipeId: l.recipeId, x: (k % cols) * s, y: Math.floor(k / cols) * s, w: s, h: s, haul: outPerHour(l, n) });
+      for (let k = 0; k < n; k++) members.push({ type: "plot", facility: l.facility, recipeId: l.recipeId, x: (k % cols) * (s + gap), y: Math.floor(k / cols) * (s + gap), w: s, h: s, haul: outPerHour(l, n) });
       out.push({ kind: "block", members, step: 1, split: true });
     }
     // every other facility the plan sets, one unit per BUILDING (Layout.machines: a bench two recipes share is one)
@@ -203,7 +203,11 @@
       if (Math.abs(it.x * HG - Math.round(it.x * HG)) > 1e-9 || Math.abs(it.y * HG - Math.round(it.y * HG)) > 1e-9) throw new Error("off-grid spot for " + it.facility);
       it.id = "i" + nextId++; items.push(it); mark(it, 1); return it;
     };
-    const fits = (r, climateItem) => land.sum(r) === 0 && occ.sum(r) === 0 && (!climateItem || ban.inside(r) === 0);
+    // Adaptation (MIT) : « gap » cases libres autour de chaque installation posée à part.
+    const gap = Number(opts.gap) || 0;
+    const grow = (r) => ({ x: r.x - gap, y: r.y - gap, w: r.w + 2 * gap, h: r.h + 2 * gap });
+    const taken = (r) => (gap ? occ.inside(grow(r)) : occ.sum(r)) !== 0;
+    const fits = (r, climateItem) => land.sum(r) === 0 && !taken(r) && (!climateItem || ban.inside(r) === 0);
     const nearestStore = (c) => storages.reduce((b, s) => Math.min(b, dist(c, centre(s))), Infinity);
     const powered = (r, areas) => areas.some((a) => overlaps(r, a));
     const networkAreas = () => linked(items).map((it) => it.area);
@@ -246,7 +250,7 @@
           let ok = true;
           for (const m of u.members) {
             const r = { x: ox + m.x, y: oy + m.y, w: m.w, h: m.h };
-            if (land.sum(r) !== 0 || occ.sum(r) !== 0 || (m.type !== "device" && ban.inside(r) !== 0)) { ok = false; break; }
+            if (land.sum(r) !== 0 || taken(r) || (m.type !== "device" && ban.inside(r) !== 0)) { ok = false; break; }
           }
           if (!ok) continue;
           const cost = costAt(ctx, [x + bw / 2, y + bh / 2], null);
@@ -284,7 +288,7 @@
       return put(it);
     };
 
-    const all = units(D, plan);
+    const all = units(D, plan, gap);
     const footprint = (u) => (u.kind === "block" ? u.members.reduce((a, m) => a + m.w * m.h, 0) + (u.area ? 40 : 0) : u.w * u.h);
     const blocks = all.filter((u) => u.kind === "block").sort((a, b) => (b.area ? 1 : 0) - (a.area ? 1 : 0) || footprint(b) - footprint(a));
     for (const o of all.overflow || []) unplaced.push(o);      // plots a device area could not hold (layout.js)
@@ -339,7 +343,7 @@
           const sy = Math.max(0, Math.floor((a.y - h) * 2) / 2), sx = Math.max(0, Math.floor((a.x - w) * 2) / 2);
           for (let y = sy; y < a.y + a.h && y + h <= 60; y += 0.5) for (let x = sx; x < a.x + a.w && x + w <= 80; x += 0.5) {
             const r = { x, y, w, h };
-            if (!overlaps(r, a) || overlaps(r, pr) || !fits(r, false)) continue;
+            if (!overlaps(r, a) || overlaps(grow(r), pr) || !fits(r, false)) continue;
             const cost = costAt(ctx, centre(r), r);
             if (!best || cost < best.cost - 1e-9) best = { cost, pole: { x: px, y: py, w: pw, h: pw }, spot: { x, y, w, h } };
           }
@@ -452,7 +456,7 @@
     const unpowered = items.filter((it) => it.electric && !powered(it, areas)).map((it) => it.id);
     // informative: tiles and minutes a level-1 hauler walks per hour (to the nearest store and back)
     const haulTiles = storages.length ? items.reduce((a, it) => a + (it.haul ? 2 * it.haul / HAUL_PER_TRIP * nearestStore(centre(it)) : 0), 0) : 0;
-    return { rv, plots, items, unplaced, unpowered,
+    return { rv, gap, plots, items, unplaced, unpowered,
       walk: { haulMinPerHour: storages.length ? haulTiles / WALK_SPEED / 60 : null, haulTilesPerHour: haulTiles, speed: WALK_SPEED, perTrip: HAUL_PER_TRIP } };
   }
 
@@ -471,6 +475,19 @@
     return net;
   }
 
-  const api = { SIZE, PLOT_GRID, storageMax, poleMax, landPlots, buildMap, linked, WALK_SPEED, HAUL_PER_TRIP };
+  // Adaptation (MIT) : le plan le plus aéré qui pose et alimente autant que le plan serré.
+  function buildSpaced(D, plan, opts) {
+    const rates = (c) => c.unplaced.reduce((a, u) => a + (u.count || 1), 0) + c.unpowered.length;
+    let serre = null;
+    for (const gap of [1, 0.5]) {
+      const c = buildMap(D, plan, Object.assign({}, opts, { gap }));
+      if (!rates(c)) return c;
+      serre = serre || buildMap(D, plan, opts);
+      if (rates(c) <= rates(serre)) return c;
+    }
+    return serre;
+  }
+
+  const api = { buildSpaced, SIZE, PLOT_GRID, storageMax, poleMax, landPlots, buildMap, linked, WALK_SPEED, HAUL_PER_TRIP };
   if (typeof module !== "undefined") module.exports = api; else root.HomeMap = api;
 })(this);

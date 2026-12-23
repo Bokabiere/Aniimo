@@ -80,6 +80,10 @@ export default function PlanParcelles({ carte, produits }) {
               </g>
             );
           })}
+          {/* Zone d'un appareil : ses parcelles restent serrées pour y tenir. */}
+          {carte.items.filter((b) => b.type === 'device').map((b) => (
+            <rect key={b.id} x={b.area.x} y={b.area.y} width={b.area.w} height={b.area.h} fill="none" stroke="#fbbf24" strokeWidth="0.12" strokeDasharray="0.5 0.3" pointerEvents="none" />
+          ))}
           {/* Numéros dessinés en dernier : ils restent lisibles sur les blocs. */}
           {carte.plots.map((p) => (
             <text key={p.n} x={p.x + 0.3} y={p.y + 0.9} fontSize="0.7" fontWeight="bold" fill="#f8fafc" stroke="#0f172a" strokeWidth="0.18" paintOrder="stroke" pointerEvents="none">
