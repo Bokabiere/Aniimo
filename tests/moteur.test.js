@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr, produitFr, travailFr, postes, avertissementFr, aniimoNecessaires } from '../src/lib/moteur.js';
+import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr, produitFr, travailFr, postes, avertissementFr, aniimoNecessaires, libelleBloc, couperTexte } from '../src/lib/moteur.js';
 
 const require = createRequire(import.meta.url);
 const D = require('../public/moteur/data.js');
@@ -121,4 +121,15 @@ test('porteurs : comptés et signalés', () => {
   assert.equal(aniimoNecessaires({ total: 17.2, haulers: 2 }), 20);
   assert.deepEqual(competencesManquantes({}, {}, 2), ['Porter']);
   assert.deepEqual(competencesManquantes({}, { Hauling: 1 }, 2), []);
+});
+
+test('bloc du plan : on lit la production, sinon le nom de l’installation', () => {
+  const produits = new Map([[1, 'Fraise ×26'], [2, 'Noix de coco ×8 + Bloc de bois ×122']]);
+  assert.deepEqual(libelleBloc({ facility: 'Farmland', recipeId: 1 }, produits), { texte: 'Fraise', detail: 'Ferme : Fraise ×26' });
+  assert.equal(libelleBloc({ facility: 'Woodland', recipeId: 2 }, produits).texte, 'Noix de coco');
+  assert.deepEqual(libelleBloc({ facility: 'Well' }, produits), { texte: 'Puits', detail: 'Puits' });
+});
+test('texte coupé pour tenir dans le bloc, sans sigle ambigu', () => {
+  assert.deepEqual(couperTexte('Noix de coco', 7, 3), ['Noix de', 'coco']);
+  assert.deepEqual(couperTexte('Fournaise thermique', 6, 2), ['Fourn.', 'therm.']);
 });

@@ -127,3 +127,23 @@ export function postes(plan, equipe = []) {
 
 export const avertissementFr = (texte) => (texte.startsWith('No Aniimo left for production')
   ? 'Aucun Aniimo disponible pour produire à ce niveau.' : texte);
+
+/** Texte d'un bloc du plan (ce qu'on y produit) et détail affiché au clic. `produits` : recipeId → libellé. */
+export function libelleBloc(bloc, produits) {
+  const installation = nomFr(bloc.facility);
+  const produit = produits.get(bloc.recipeId ?? bloc.recipes?.[0]);
+  if (!produit) return { texte: installation, detail: installation };
+  return { texte: produit.split(' + ')[0].replace(/ ×[\d.]+$/, ''), detail: `${installation} : ${produit}` };
+}
+
+/** Coupe un texte en lignes d'au plus `largeur` caractères ; un mot trop long est abrégé avec un point. */
+export function couperTexte(texte, largeur, maxLignes) {
+  const lignes = [];
+  for (const mot of texte.split(' ')) {
+    const court = mot.length > largeur ? `${mot.slice(0, Math.max(1, largeur - 1))}.` : mot;
+    const derniere = lignes[lignes.length - 1];
+    if (derniere && derniere.length + 1 + court.length <= largeur) lignes[lignes.length - 1] = `${derniere} ${court}`;
+    else lignes.push(court);
+  }
+  return lignes.slice(0, maxLignes);
+}

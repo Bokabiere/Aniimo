@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   NIVEAU_MAX, CLE_REGLAGES, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes,
-  delaiHeures, postes, nomFr, zoneFr, avertissementFr, aniimoNecessaires,
+  delaiHeures, postes, nomFr, produitFr, zoneFr, avertissementFr, aniimoNecessaires,
 } from '../lib/moteur.js';
 import { niveauxAniimo } from '../lib/optimisation.js';
 import { formatDuration } from '../lib/progression.js';
@@ -168,7 +168,7 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
                 </p>
               )}
               {resultat.carte.unpowered?.length > 0 && <p className="text-amber-300">{resultat.carte.unpowered.length} installation(s) électrique(s) hors réseau.</p>}
-              <PlanParcelles carte={resultat.carte} />
+              <PlanParcelles carte={resultat.carte} produits={new Map(plan.lines.map((l) => [l.recipeId, produitFr(l.makes)]))} />
             </>
           )}
         </>
