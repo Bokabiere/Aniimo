@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr } from '../src/lib/moteur.js';
+
+const require = createRequire(import.meta.url);
+const D = require('../public/moteur/data.js');
+const P = require('../public/moteur/planner.js');
+const H = require('../public/moteur/homemap.js');
+const base = { niveau: 11, objectif: 'pieces', mesAniimo: false, electrique: true, temperature: true };
+
+test('réglages illisibles : défauts au niveau actuel', () => {
+  const attendu = { niveau: 12, objectif: 'pieces', mesAniimo: false, electrique: true, temperature: true };
+  assert.deepEqual(lireReglages(null, 12), attendu);
+  assert.deepEqual(lireReglages('{oups', 12), attendu);
+  assert.deepEqual(lireReglages('null', 12), attendu);
+});
+test('niveau borné entre 1 et le maximum des données', () => {
+  assert.equal(NIVEAU_MAX, P.maxRv(D));
+  assert.equal(lireReglages('{"niveau":40}', 5).niveau, NIVEAU_MAX);
+  assert.equal(lireReglages('{"niveau":0}', 5).niveau, 1);
+});
+test('entrées : tout ce que le niveau autorise', () => {
+  const e = entreesMoteur(D, P, base, 0);
+  assert.equal(e.rv, 11);
+  assert.equal(e.cap, D.rvCaps[11]);
+  assert.ok(e.facilities.Farmland.count > 0);
+  assert.equal(e.fastRv, null);
+  assert.equal(entreesMoteur(D, P, { ...base, objectif: 'niveau' }, 0).fastRv, 12);
+});
+test('dernier niveau : « niveau suivant » retombe sur les pièces', () => {
+  assert.equal(entreesMoteur(D, P, { ...base, niveau: NIVEAU_MAX, objectif: 'niveau' }, 0).fastRv, null);
+});
+test('options : électricité et température', () => {
+  const e = entreesMoteur(D, P, { ...base, electrique: false, temperature: false }, 0);
+  assert.equal(e.power, false);
+  assert.equal(e.devices, false);
+});
+test('compétences de mon équipe : meilleur niveau par compétence', () => {
+  const db = [{ nom: 'A', capacite: 'Porter', nivMax: 2, elements: ['Feu'] }, { nom: 'B', capacite: 'Aucune', nivMax: 3, elements: ['Feu'] }];
+  assert.deepEqual(competencesEquipe(['A', 'B'], db, {}), { Fire: 3, Hauling: 2 });
+  assert.deepEqual(competencesEquipe([], db, {}), {});
+});
+test('équipe incomplète : les compétences manquantes sont nommées', () => {
+  const besoins = { 'Fire 3+': 1, 'Water 1+': 2, 'Leisure 3+ Iris family': 1 };
+  assert.deepEqual(competencesManquantes(besoins, { Fire: 2, Water: 1 }), ['Feu niv. 3', 'Loisir niv. 3']);
+});
+test('délai : total connu, sinon rythme, sinon inconnu', () => {
+  assert.equal(delaiHeures({ totalHours: 5 }, 0.01), 5);
+  assert.equal(delaiHeures({ totalHours: null }, 0.25), 4);
+  assert.equal(delaiHeures(null, null), null);
+});
+test('nom sans traduction : anglais', () => {
+  assert.equal(nomFr('Wheat'), 'Blé');
+  assert.equal(nomFr('Farmland'), 'Ferme');
+  assert.equal(nomFr('Inconnu X'), 'Inconnu X');
+});
+test('chaque installation et chaque produit déjà connu de l’outil a son nom français', () => {
+  const lire = (f) => JSON.parse(readFileSync(new URL('../src/data/' + f, import.meta.url), 'utf8'));
+  const fr = lire('noms_fr.json');
+  assert.deepEqual(Object.keys(D.facilities).filter((n) => !fr[n]), []);
+  const connus = new Set(lire('recettes.json').flatMap((r) => Object.keys(r.output)));
+  const traduits = new Set(Object.values(fr));
+  // « Argile » et les autres noms de l'outil doivent tous être la traduction d'un nom du moteur.
+  assert.deepEqual([...connus].filter((n) => !traduits.has(n) && !['Bois', 'Capitaine Patate', 'Planche', 'Cône sucré', 'Vin de riz sucré premium'].includes(n)), []);
+});
+test('moteur : niveau 11, un plan et un placement sans chevauchement', () => {
+  const plan = P.plan(D, entreesMoteur(D, P, base, 0));
+  assert.equal(plan.status, 'optimal');
+  assert.ok(plan.lines.length > 0 && plan.coinPerHour > 0);
+  const carte = H.buildMap(D, plan, { fast: true });
+  const b = carte.items;
+  for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+    const [p, q] = [b[i], b[j]];
+    assert.ok(!(p.x < q.x + q.w - 1e-9 && q.x < p.x + p.w - 1e-9 && p.y < q.y + q.h - 1e-9 && q.y < p.y + p.h - 1e-9), `${p.id}/${q.id}`);
+  }
+});
+test('niveau 1 : aucun poste mais un avertissement, pas d’erreur', () => {
+  const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau: 1 }, 0));
+  assert.equal(plan.lines.length, 0);
+  assert.ok(plan.warnings.length > 0);
+});
