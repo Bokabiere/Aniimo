@@ -659,7 +659,7 @@ export default function CartesSanctuaire() {
     setEnregistre(false); setNbImages(0);
     if (!r || (!r.images.length && !r.evts.length)) return;
     const contenu = JSON.stringify({
-      version: 1, date: new Date().toISOString(), video: r.video, zone: r.zone, difficulte: r.difficulte,
+      version: 2, date: new Date().toISOString(), video: r.video, zone: r.zone, difficulte: r.difficulte,
       images: r.images, evenements: r.evts,
     });
     const url = URL.createObjectURL(new Blob([contenu], { type: 'application/json' }));
@@ -684,6 +684,7 @@ export default function CartesSanctuaire() {
       clearTimeout(s.minuteur);
       if (s.rvfc != null && s.video.cancelVideoFrameCallback) s.video.cancelVideoFrameCallback(s.rvfc);
       if (s.suiviAsync) s.suiviAsync.fermer();
+      if (s.formeAsync) s.formeAsync.fermer();
       if (enregRef.current) exporterEnreg();
       s.flux.getTracks().forEach((t) => t.stop());
       s.video.srcObject = null;
@@ -706,8 +707,9 @@ export default function CartesSanctuaire() {
     video.srcObject = flux;
     try { await video.play(); } catch { /* lecture auto bloquée : l'analyse attendra les images */ }
     const suiviAsync = creerSuiviAsync();
+    const formeAsync = creerSuiviAsync(); // worker à part : la lecture de la carte dure quelques secondes
     const session = {
-      flux, video, suiviAsync, minuteur: null, rvfc: null, dernierDebut: -1e9, tMesure: null, tUI: null, tPos: null,
+      flux, video, suiviAsync, formeAsync, minuteur: null, rvfc: null, dernierDebut: -1e9, tMesure: null, tUI: null, tPos: null,
       tHisto1: null, tDerniereMesure: null, histo1: [], histo2: [], verrou: null, occupe: false, dernierStable: null,
       centre: null, tailleMM: null, hyps: null, courant: null, force: null, departConfirme: false,
       recalageTardifFait: false, confirmCarte: 0, idCarteConfirm: null, tDerniereMM: null, aQuitteDepart: false,
@@ -750,12 +752,12 @@ export default function CartesSanctuaire() {
         const signature = mm ? mm.signature : null;
         // Carte ouverte en plein écran : reconnue par sa forme, elle donne le plan et la position du joueur.
         const forme = observationFormeDepuisVideo(video);
+        // Le reste de l'analyse continue dans tous les cas : un écran de jeu pris à tort pour la carte ne doit rien bloquer.
         if (forme) {
-          session.tDerniereMM = tSec; // la minimap est seulement masquée : ce n'est pas une nouvelle partie
-          setEnPause(false);
-          if (!session.manuel && !session.formeEnCours) {
+          if (!session.manuel && !session.formeEnCours && tSec - (session.tForme ?? -1e9) >= 4) {
             session.formeEnCours = true;
-            suiviAsync.classerForme(forme, candidats(refs)).then((classement) => {
+            session.tForme = tSec;
+            session.formeAsync.classerForme(forme, candidats(refs)).then((classement) => {
               if (sessionRef.current !== session || session.manuel) return;
               const sur = planSur(classement);
               const ref = sur && refs.find((r) => r.id === sur.id);
@@ -774,15 +776,22 @@ export default function CartesSanctuaire() {
               }
             }).catch(() => {}).finally(() => { session.formeEnCours = false; });
           }
-          return;
         }
         const observee = observationCarteDepuisVideo(video);
         // Carte ouverte : les deux portes visibles ET un vecteur compatible avec au moins un plan candidat (sinon fausse détection).
         const carte = observee && observee.vecteur && candidats(refs).some((r) => scoreCarte(observee, r) >= 0.6) ? observee : null;
 
         if (!mm && flecheAttendue && !carte) {
+          if (forme) session.tDerniereMM = tSec; // minimap masquée par la carte : ce n'est pas une nouvelle partie
           setEnPause(true);
           setDiag((d) => (d ? { ...d, pause: true } : d));
+          const e = enregRef.current;
+          if (e && forme && performance.now() - e.dernier >= 1000) {
+            e.dernier = performance.now();
+            e.video = `${video.videoWidth}x${video.videoHeight}`;
+            e.images.push({ t: Math.round(performance.now() - e.debut), minimap: null, carte: dessiner(640, null), forme: true, pause: true });
+            setNbImages(e.images.length);
+          }
           return;
         }
         const pausePrecedente = session.tDerniereMM !== null ? Math.max(0, tSec - session.tDerniereMM) : 0;
@@ -1017,7 +1026,8 @@ export default function CartesSanctuaire() {
           enr.images.push({
             t: Math.round(performance.now() - enr.debut),
             minimap: dessiner(240, zoneMinimap),
-            carte: carte ? dessiner(320, null) : null,
+            carte: forme ? dessiner(640, null) : carte ? dessiner(320, null) : null,
+            forme: !!forme,
             plan: decide ? PLANS.find((x) => x.id === decide)?.numero : null,
             verrouille: !!session.force,
             position: posEnreg,
