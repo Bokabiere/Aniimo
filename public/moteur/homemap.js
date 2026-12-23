@@ -212,6 +212,9 @@
     const powered = (r, areas) => areas.some((a) => overlaps(r, a));
     const networkAreas = () => linked(items).map((it) => it.area);
     const sameCount = new Map();
+    // Adaptation (MIT) : les ateliers ensemble, et les enclos, puits et mines rassemblés par type.
+    const family = (x) => (x.type === "facility" ? (x.facility === "Mine" || x.facility === "Well" ? x.facility : "atelier") : x.type === "pen" ? x.facility : x.type === "plot" ? x.facility + "|" + x.recipeId : null);
+    const apart = (a, b) => Math.max(a.x - b.x - b.w, b.x - a.x - a.w, a.y - b.y - b.h, b.y - a.y - a.h);
 
     // what a unit's position costs: walking to the facilities it shares a part-time Aniimo with, hauling to the
     // nearest store, being off the power network, and a small pull to the middle of the land (keeps it compact)
@@ -225,13 +228,19 @@
         if (w) near.push([centre(it), w / Math.max(1, sameCount.get(it.facility) || 1)]);
       }
       const haul = u.kind === "block" ? u.members.reduce((a, m) => a + (m.haul || 0), 0) : u.haul || 0;
-      return { near, haul, areas: u.electric ? networkAreas() : null };
+      const fam = u.kind === "single" ? family(u) : null;
+      const kin = fam ? items.filter((it) => it !== skip && !it.group && family(it) === fam) : [];
+      return { near, haul, kin, areas: u.electric ? networkAreas() : null };
     };
     const costAt = (ctx, c, r) => {
       let cost = 0.02 * dist(c, anchor);
       for (const [p, w] of ctx.near) cost += w * dist(c, p);
       if (ctx.haul && storages.length) cost += 2 * ctx.haul / HAUL_PER_TRIP * nearestStore(c);
       if (ctx.areas && !powered(r, ctx.areas)) cost += 1e6;
+      if (r && ctx.kin.length) {
+        const mid = ctx.kin.reduce((a, k) => [a[0] + (k.x + k.w / 2) / ctx.kin.length, a[1] + (k.y + k.h / 2) / ctx.kin.length], [0, 0]);
+        cost += 50 * dist(c, mid);
+      }
       return cost;
     };
     // best free spot for a unit, scanning the open land at its step; a single may turn 90 degrees
@@ -327,7 +336,11 @@
     // An E-mode machine with no powered spot left gets a pole and its spot chosen together: every free pole
     // spot linked to the network, and for each one the machine's best spot touching that pole's area.
     let poles = 0;
-    const withPole = (u) => {
+    const kinGap = (u, s) => {
+      const kin = items.filter((it) => !it.group && family(it) === family(u));
+      return kin.length ? Math.min(...kin.map((k) => apart(s, k))) : 0;
+    };
+    const withPole = (u, accept) => {
       if (poles >= poleMax(D, rv)) return null;
       const ctx = Object.assign(context(u), { areas: null });
       const net = networkAreas();
@@ -349,15 +362,42 @@
           }
         }
       }
-      if (!best) return null;
+      if (!best || (accept && !accept(best.spot))) return null;
       placeSingle({ type: "pole", facility: "Crackle Power Pole" }, best.pole);
       poles++;
       return best.spot;
     };
-    const order = singles.slice().sort((a, b) => (b.electric ? 1 : 0) - (a.electric ? 1 : 0) || b.w * b.h - a.w * a.h);
+    const familySize = new Map();
+    for (const u of singles) familySize.set(family(u), (familySize.get(family(u)) || 0) + u.w * u.h);
+    const order = singles.slice().sort((a, b) => (b.electric ? 1 : 0) - (a.electric ? 1 : 0) ||
+      familySize.get(family(b)) - familySize.get(family(a)) || String(family(a)).localeCompare(String(family(b))) || b.w * b.h - a.w * a.h);
+    // Un type présent en plusieurs exemplaires reçoit un pavé réservé, rempli case après case.
+    const pads = new Map();
+    const padSpot = (u) => {
+      const fam = family(u);
+      if (fam === "atelier" || !fam) return null;
+      if (!pads.has(fam)) {
+        const same = order.filter((o) => family(o) === fam), cells = [];
+        const cols = Math.ceil(Math.sqrt(same.length)), rows = Math.ceil(same.length / cols);
+        const pad = same.length > 1 && bestSpot(Object.assign({}, u, { w: cols * (u.w + gap) - gap, h: rows * (u.h + gap) - gap, haul: same.reduce((a, o) => a + (o.haul || 0), 0) }));
+        if (pad) {
+          const turned = pad.w !== cols * (u.w + gap) - gap;
+          const w = turned ? u.h : u.w, h = turned ? u.w : u.h;
+          for (let y = pad.y; y + h <= pad.y + pad.h; y += h + gap) for (let x = pad.x; x + w <= pad.x + pad.w; x += w + gap) cells.push({ x, y, w, h });
+        }
+        pads.set(fam, cells);
+      }
+      const cells = pads.get(fam), areas = u.electric ? networkAreas() : null;
+      const i = cells.findIndex((r) => fits(r, isClimate(u)) && (!areas || powered(r, areas)));
+      return i < 0 ? null : cells.splice(i, 1)[0];
+    };
     for (const u of order) {
+      const reserved = padSpot(u);
+      if (reserved) { u.item = placeSingle(u, reserved); continue; }
       let spot = bestSpot(u);
+      const far = (s) => !s || kinGap(u, s) > gap + 2;
       if (u.electric && (!spot || spot.cost >= 1e6)) spot = withPole(u) || spot;
+      else if (u.electric && far(spot)) spot = withPole(u, (s) => !far(s)) || spot;   // un poteau pour rester groupé
       if (spot) u.item = placeSingle(u, spot); else unplaced.push(u);
     }
     // 3. the Storage Units, one at a time where they shorten hauling most
@@ -380,7 +420,7 @@
     for (let round = 0; round < (opts.fast ? 1 : 2); round++) {
       for (const u of order) {
         const it = u.item;
-        if (!it) continue;
+        if (!it || family(it)) continue;           // déplacer un membre couperait son groupe en deux
         mark(it, -1);
         items.splice(items.indexOf(it), 1);
         const before = costAt(context(u), centre(it), it);

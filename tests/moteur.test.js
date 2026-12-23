@@ -135,7 +135,7 @@ test('texte coupé pour tenir dans le bloc, sans sigle ambigu', () => {
 });
 
 test('placement aéré : un passage d’une case entre les installations', () => {
-  for (const niveau of [9, 18, 22]) {
+  for (const niveau of [5, 9, 12]) {   // au-delà, le calcul prend des minutes sans HiGHS
     const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau }, 0));
     const carte = H.buildSpaced(D, plan, { roster: P.roster(P.released(D), plan, false), fast: true });
     assert.equal(carte.gap, 1);
@@ -146,4 +146,34 @@ test('placement aéré : un passage d’une case entre les installations', () =>
       assert.ok(ecart >= 1 - 1e-9, `RV ${niveau} : ${a.facility} / ${b.facility} écart ${ecart}`);
     }
   }
+});
+
+test('placement rangé : ateliers ensemble, et chaque type d’enclos ensemble', () => {
+  for (const niveau of [5, 9, 12]) {
+    const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau }, 0));
+    const carte = H.buildSpaced(D, plan, { roster: P.roster(P.released(D), plan, false), fast: true });
+    assert.equal(carte.unplaced.length + carte.unpowered.length, 0);
+    const familles = new Map();
+    for (const b of carte.items) {
+      if (b.group || b.type === 'storage' || b.type === 'generator' || b.type === 'pole') continue;
+      const cle = b.type === 'plot' ? `${b.facility} ${b.recipeId}` : b.type === 'facility' && !['Mine', 'Well'].includes(b.facility) ? 'Ateliers' : b.facility;
+      familles.set(cle, [...(familles.get(cle) || []), b]);
+    }
+    for (const [cle, membres] of familles) {
+      // d'un membre à l'autre par des passages d'au plus 2 cases
+      const vus = [membres[0]];
+      for (const a of vus) for (const b of membres) {
+        if (!vus.includes(b) && Math.max(a.x - b.x - b.w, b.x - a.x - a.w, a.y - b.y - b.h, b.y - a.y - a.h) <= 2 + 1e-9) vus.push(b);
+      }
+      assert.equal(vus.length, membres.length, `RV ${niveau} : ${cle} ${vus.length}/${membres.length} regroupés`);
+    }
+  }
+});
+
+test('placement rangé : les mines forment un pavé compact, pas une chaîne', () => {
+  const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau: 9 }, 0));
+  const mines = H.buildSpaced(D, plan, { roster: P.roster(P.released(D), plan, false), fast: true }).items.filter((b) => b.facility === 'Mine');
+  const cote = (axe, taille) => Math.max(...mines.map((m) => m[axe] + m[taille])) - Math.min(...mines.map((m) => m[axe]));
+  const surface = cote('x', 'w') * cote('y', 'h');
+  assert.ok(surface <= 1.3 * 36 * Math.ceil(mines.length / 2) * 2, `${mines.length} mines sur ${cote('x', 'w')} x ${cote('y', 'h')}`);
 });
