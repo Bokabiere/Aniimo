@@ -6,6 +6,7 @@
  * Contrairement à `actualiserHypotheses`, `hyps` n'est pas modifié : il faut utiliser le tableau renvoyé.
  */
 import { actualiserHypotheses } from './suivi.js';
+import { classerForme } from './carte-forme.js';
 
 export function creerSuiviAsync() {
   let worker = null;
@@ -60,6 +61,23 @@ export function creerSuiviAsync() {
         }
       }
       return actualiserHypotheses(hyps, refs, mm, centre, tailleMM, options);
+    },
+    /** Classement des plans d'après la carte plein écran (quelques secondes de calcul, dans le worker). */
+    async classerForme(obs, refs) {
+      const utiles = refs.map((r) => ({ id: r.id, refPad: r.refPad }));
+      const w = demarrer();
+      if (w) {
+        try {
+          const id = ++seq;
+          return await new Promise((resolve, reject) => {
+            attente.set(id, { resolve, reject });
+            w.postMessage({ type: 'forme', id, obs, refs: utiles });
+          });
+        } catch {
+          // worker en échec : on continue sur place
+        }
+      }
+      return classerForme(obs, utiles);
     },
     fermer() {
       if (worker) worker.terminate();

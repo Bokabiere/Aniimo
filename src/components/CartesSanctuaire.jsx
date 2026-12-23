@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PLANS from '../data/sanctuaire_plans.json';
 import { classer, empreinteDepuisSource, planStable, signatureDepuisSource, analyseMinimapVideo,
-  observationCarteDepuisSource, observationCarteDepuisVideo } from '../lib/reconnaissance-plan.js';
-import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties, taillesDepuisRayon } from '../lib/salle-depart.js';
+  observationCarteDepuisSource, observationCarteDepuisVideo, observationFormeDepuisVideo } from '../lib/reconnaissance-plan.js';
+import { planSur } from '../lib/carte-forme.js';
+import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties, taillesDepuisRayon, TAILLE_SALLE_REF } from '../lib/salle-depart.js';
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
 import { creerSuiviAsync } from '../lib/suivi-async.js';
 import { plusProche, estOeuf, estCle, estBoss, detecterProximiteObjectifs } from '../lib/objectifs.js';
 import { cheminVersBoss, indicePinBoss } from '../lib/chemin-boss.js';
-import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, elaguer, recalageGlobalInitial, CORR_MIN } from '../lib/suivi.js';
+import { calibrerEchelle, creerHypotheses, classerHypotheses, decision, recalageGlobalInitial, CORR_MIN } from '../lib/suivi.js';
 import OverlaySanctuaire, { OVERLAY_DISPO } from './OverlaySanctuaire.jsx';
 
 // Cadence de l'analyse : au plus une image toutes les 60 ms (≈ 15 images/s demandées au partage d'écran), sans attendre un délai fixe
@@ -438,7 +439,7 @@ export default function CartesSanctuaire() {
           const pin = (type) => p.pins.find((x) => x.type === type);
           const [pm, ps] = [pin('door-main'), pin('door-side')];
           const px = (q) => (q && signature ? { x: (q.x / 100) * signature.largeur, y: (q.y / 100) * signature.hauteur } : null);
-          const taille = signature ? 2 * signature.demi + 1 : 0;
+          const taille = signature ? TAILLE_SALLE_REF : 0;
           return {
             id: p.id,
             empreinte: await empreinteDepuisSource(img(p.image)),
@@ -549,6 +550,7 @@ export default function CartesSanctuaire() {
     const s = sessionRef.current;
     if (s) {
       if (s.hyps) s.hyps = s.hyps.filter((h) => h.id !== id);
+      if (s.hyps && !s.hyps.length) s.hyps = null; // tous écartés : on repart de tous les candidats restants
       if (s.courant === id) s.courant = null;
       if (s.force === id) s.force = null;
       s.dernierStable = null; s.confirmCarte = 0; s.idCarteConfirm = null;
@@ -746,6 +748,34 @@ export default function CartesSanctuaire() {
         const mmOk = !!mmBrut && (flecheAttendue ? flecheOk : true);
         const mm = mmOk ? mmBrut : null;
         const signature = mm ? mm.signature : null;
+        // Carte ouverte en plein écran : reconnue par sa forme, elle donne le plan et la position du joueur.
+        const forme = observationFormeDepuisVideo(video);
+        if (forme) {
+          session.tDerniereMM = tSec; // la minimap est seulement masquée : ce n'est pas une nouvelle partie
+          setEnPause(false);
+          if (!session.manuel && !session.formeEnCours) {
+            session.formeEnCours = true;
+            suiviAsync.classerForme(forme, candidats(refs)).then((classement) => {
+              if (sessionRef.current !== session || session.manuel) return;
+              const sur = planSur(classement);
+              const ref = sur && refs.find((r) => r.id === sur.id);
+              const plan = sur && PLANS.find((x) => x.id === sur.id);
+              if (!ref || !plan || exclusRef.current.has(sur.id)) {
+                if (!session.force) setMsgAuto('🗺️ Carte lue, mais pas encore assez explorée pour être sûr du plan.');
+                return;
+              }
+              session.force = session.courant = sur.id;
+              setVerrouille(sur.id); setVerrouAuto(true); setPlanDetecte(sur.id);
+              setMsgAuto(`🗺️ Plan ${plan.numero} reconnu sur la carte.`);
+              if (session.dernierStable !== sur.id) { session.dernierStable = sur.id; voirPlan(plan); }
+              if (forme.joueur) {
+                setPosition({ id: sur.id, x: ((forme.joueur.x * sur.s + sur.tx) / ref.largeur) * 100, y: ((forme.joueur.y * sur.s + sur.ty) / ref.hauteur) * 100,
+                  source: 'carte', dim: { largeur: ref.largeur, hauteur: ref.hauteur, taille: ref.taille } });
+              }
+            }).catch(() => {}).finally(() => { session.formeEnCours = false; });
+          }
+          return;
+        }
         const observee = observationCarteDepuisVideo(video);
         // Carte ouverte : les deux portes visibles ET un vecteur compatible avec au moins un plan candidat (sinon fausse détection).
         const carte = observee && observee.vecteur && candidats(refs).some((r) => scoreCarte(observee, r) >= 0.6) ? observee : null;
@@ -791,9 +821,8 @@ export default function CartesSanctuaire() {
 
         // Phase 1 : lecture de la minimap jusqu'à une salle d'arrivée stable (ou transition en suivi si lancé en couloir).
         if (session.verrou === null) {
-          // Taille de la salle de départ : déduite du cercle de la minimap (la mesure de la salle la surestime).
-          // Lancé en cours de partie, elle reste libre : plusieurs échelles sont essayées au premier recalage.
-          if (mm && session.departConfirme && !session.manuel) session.tailleMM = mm.rayon ? 0.48 * mm.rayon : mm.signature ? 2 * mm.signature.demi + 1 : null;
+          // Échelle de la minimap : une salle de départ y mesure environ un rayon du cercle.
+          if (mm && !session.manuel) session.tailleMM = mm.rayon || (mm.signature ? 2 * mm.signature.demi + 1 : null);
           if (session.tHisto1 === null || tSec - session.tHisto1 >= 0.35) {
             session.tHisto1 = tSec;
             session.histo1.push(signature ? { id: signature.sorties || '-', score: 1 } : (mm ? { id: '-', score: 1 } : null));
@@ -821,14 +850,13 @@ export default function CartesSanctuaire() {
           const centrePx = { x: session.centre.x * mm.w, y: session.centre.y * mm.h };
           if (!session.hyps) {
             if (session.departConfirme) {
-              session.hyps = creerHypotheses(candidats(refs), session.verrou ? { sortiesDepart: session.verrou, scoreSalleFn: scoreSalle } : undefined);
-            } else if (!session.tailleMM) {
-              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, null, mm.rayon ? taillesDepuisRayon(mm.rayon) : undefined);
+              // Pas de tri sur les sorties de la salle : mal lues sur certaines miniatures, elles écarteraient le bon plan.
+              session.hyps = creerHypotheses(candidats(refs));
+            } else {
+              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, session.tailleMM, mm.rayon ? taillesDepuisRayon(mm.rayon) : undefined);
               session.hyps = init.hyps;
               session.tailleMM = init.tailleMM;
               session.recalageTardifFait = true;
-            } else {
-              session.hyps = creerHypotheses(candidats(refs));
             }
           }
           // Le recalage (partie la plus coûteuse) tourne dans un Web Worker.
@@ -849,10 +877,7 @@ export default function CartesSanctuaire() {
               session.recalageTardifFait = true;
             }
           }
-          const avant = session.hyps;
-          session.hyps = elaguer(session.hyps, { ecart: 0.15, minTicks: 4, garder: 2 });
-          const valide = session.force && avant.find((h) => h.id === session.force);
-          if (valide && !session.hyps.includes(valide)) session.hyps.push(valide);
+          // Aucun plan n'est éliminé en cours de route : le bon peut n'émerger qu'après plusieurs salles.
           session.courant = decision(session.hyps, { courant: session.courant, marge: 0.04, minTicks: 3 });
           if (!carte) {
             const classees = classerHypotheses(session.hyps);

@@ -6,6 +6,7 @@
  * (similarité cosinus × pénalité de proportions). Tout se fait localement, dans le navigateur.
  */
 
+import { observerForme } from './carte-forme.js';
 import { signatureDepuisRGBA, observerCarte, analyserMinimap, rayonCercleMinimap, masqueClair, remplirTrous, SEUILS } from './salle-depart.js';
 
 export const TAILLE_EMPREINTE = 48;
@@ -161,6 +162,13 @@ export async function observationCarteDepuisSource(src) {
   const image = await chargerImage(src);
   const { rgba, w, h } = rgbaDepuisImage(image, 1280);
   return observerCarte(rgba, w, h);
+}
+
+/** Forme de la carte plein écran sur l'image courante d'un <video> ; null si ce n'est pas la carte. */
+export function observationFormeDepuisVideo(video) {
+  if (!video || !video.videoWidth || !video.videoHeight) return null;
+  const { rgba, w, h } = rgbaDepuisImage(video, 640);
+  return observerForme(rgba, w, h);
 }
 
 /** Idem pour l'image courante d'un <video> (partage d'écran, analysée en 1280 px pour garder des icônes nettes). */

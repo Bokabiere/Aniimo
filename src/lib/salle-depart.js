@@ -281,10 +281,10 @@ function taches(rgba, w, h, test) {
   return out.sort((a, b) => b.aire - a.aire);
 }
 
-const plusGrandeTache = (rgba, w, h, test) => taches(rgba, w, h, test)[0] || null;
+export const plusGrandeTache = (rgba, w, h, test) => taches(rgba, w, h, test)[0] || null;
 
 /** Test de couleur de la flèche jaune du joueur (carte et minimap). */
-const estJauneJoueur = (t, s, v) => t >= 48 && t <= 62 && s > 0.35 && v > 0.85;
+export const estJauneJoueur = (t, s, v) => t >= 48 && t <= 62 && s > 0.35 && v > 0.85;
 
 /**
  * Centre du joueur sur une image de minimap : la flèche jaune attendue près de `attendu` {x, y}, sinon dans la salle `boite`
@@ -377,13 +377,19 @@ export function rayonCercleMinimap(largeur, hauteur) {
   return 0.087 * Math.min(hauteur, (largeur * 9) / 16);
 }
 
-/** Tailles possibles (px de minimap) de la salle de départ pour un cercle de rayon `rayon`, à essayer quand on ne la connaît pas. */
+/**
+ * Toutes les miniatures sont à la même échelle : la salle de départ y mesure environ 35 px. La mesure faite sur chaque
+ * miniature (signature.demi) est fausse quand le point de départ est dans un couloir (plans 73 à 80).
+ */
+export const TAILLE_SALLE_REF = 35;
+
+/** Tailles possibles (px de minimap) de la salle de départ pour un cercle de rayon `rayon` : environ un rayon. */
 export function taillesDepuisRayon(rayon) {
-  return [0.44, 0.46, 0.48, 0.5, 0.52].map((k) => k * rayon);
+  return [0.94, 1, 1.06].map((k) => k * rayon);
 }
 
 /** Sol teinté en bleu (salle d'eau) : trop coloré pour `masqueClair`. À n'appliquer qu'à l'intérieur du cercle. */
-const estSolBleu = (r, g, b) => b - r > 30 && g > r && (r + g + b) / 3 >= 110;
+const estSolBleu = (r, g, b) => b - r > 30 && g - r >= 15 && (r + g + b) / 3 >= 110;
 
 /** Analyse de la minimap : { signature, plein, w, h, centre, portes, lumMin } (fonctionne aussi dans un couloir où signature est null). */
 export function analyserMinimap(rgba, w, h, { centreAttendu = null, rayon = null } = {}) {
@@ -434,6 +440,10 @@ export function reperesPortes(rgba, w, h) {
  * porte orange → joueur, et croquis léger des salles explorées pour départager les plans au vecteur proche. null sans porte orange.
  */
 export function observerCarte(rgba, w, h) {
+  // La carte du jeu est sombre : un écran clair (inventaire, menu) n'en est pas une.
+  let lum = 0;
+  for (let i = 0; i < w * h; i++) lum += rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2];
+  if (lum / (3 * w * h) > 150) return null;
   const { orange, bleu } = reperesPortes(rgba, w, h);
   if (!orange) return null;
   const lumMin = Math.min(SEUILS.carte.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.carte.lumMin, satMax: SEUILS.carte.satMax, plancher: 65 }));
