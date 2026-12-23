@@ -19,8 +19,11 @@ import { formatCycle } from './lib/format.js';
 import { prochaineAction } from './lib/recommandation.js';
 import CartesSanctuaire from './components/CartesSanctuaire.jsx';
 import PlanDomaine from './components/PlanDomaine.jsx';
+import Planificateur from './components/Planificateur.jsx';
+import ANIIMO_NIVEAUX from './data/aniimo_niveaux.json';
 
 const ONGLETS = [
+  { id: 'planificateur', label: 'Planificateur', icone: '🧮' },
   { id: 'grille', label: 'Grille', icone: '🗺️' },
   { id: 'equipe', label: 'Équipe', icone: '🐾' },
   { id: 'progression', label: 'Progression', icone: '📈' },
@@ -322,7 +325,7 @@ function App() {
   });
 
   const [showPresetModal, setShowPresetModal] = useState(false);
-  const [ongletActif, setOngletActif] = useState('grille');
+  const [ongletActif, setOngletActif] = useState('planificateur');
   const [presetImportText, setPresetImportText] = useState('');
   const [editingPresetId, setEditingPresetId] = useState(null);
   const [editingPresetName, setEditingPresetName] = useState('');
@@ -1800,6 +1803,11 @@ function App() {
         <OngletsFoyer onglets={ONGLETS} actif={tab} onSelect={allerA} />
         <div id="panneau-principal" className="space-y-4">
 
+        {tab === 'planificateur' && (
+          <div role="tabpanel" aria-labelledby="onglet-planificateur">
+            <Planificateur niveauActuel={logis.level} equipe={monEquipe} db={ANIIMO_DB} niveauxDb={ANIIMO_NIVEAUX} />
+          </div>
+        )}
         {tab === 'cartes' && (
           <div role="tabpanel" aria-labelledby="onglet-cartes">
             <CartesSanctuaire />

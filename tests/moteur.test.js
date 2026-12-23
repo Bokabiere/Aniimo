@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr } from '../src/lib/moteur.js';
+import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr, produitFr, travailFr, postes, avertissementFr } from '../src/lib/moteur.js';
 
 const require = createRequire(import.meta.url);
 const D = require('../public/moteur/data.js');
@@ -80,4 +80,26 @@ test('niveau 1 : aucun poste mais un avertissement, pas d’erreur', () => {
   const plan = P.plan(D, entreesMoteur(D, P, { ...base, niveau: 1 }, 0));
   assert.equal(plan.lines.length, 0);
   assert.ok(plan.warnings.length > 0);
+});
+
+test('libellés du moteur en français', () => {
+  assert.equal(produitFr('Strawberry x26 + Wood Block x122'), 'Fraise ×26 + Bloc de bois ×122');
+  assert.equal(travailFr('Earth 1+, Grass 1+, Grass 1+ (watering)'), 'Terre 1, Plante 1 (arrosage)');
+  assert.equal(travailFr('E-mode'), 'Électrique');
+});
+test('postes : machines entières, et mes Aniimo capables', () => {
+  const plan = { lines: [
+    { facility: 'Farmland', makes: 'Wheat x5', count: 3.9999999, kind: 'crop', benches: null, zone: null, worker: 'Grass 1+', recipeId: 1 },
+    { facility: 'Jukebox Dryer', makes: 'Dried Strawberries x1', count: 1.08, kind: 'bench', benches: 2, zone: null, worker: 'Dark 2+', recipeId: 2 },
+  ] };
+  const p = postes(plan, [{ nom: 'Ombre', competences: { Dark: 2 } }, { nom: 'Pousse', competences: { Grass: 1 } }]);
+  assert.deepEqual(p.map((x) => [x.installation, x.nombre, x.equipe]), [['Ferme', 4, ['Pousse']], ['Séchoir jukebox', 2, ['Ombre']]]);
+});
+
+test('avertissement « aucun Aniimo » traduit, les autres gardés', () => {
+  assert.equal(avertissementFr('No Aniimo left for production: cap - reserved - haulers is -2.'), 'Aucun Aniimo disponible pour produire à ce niveau.');
+  assert.equal(avertissementFr('Autre'), 'Autre');
+});
+test('délai infini : inconnu', () => {
+  assert.equal(delaiHeures({ totalHours: Infinity }, 0), null);
 });

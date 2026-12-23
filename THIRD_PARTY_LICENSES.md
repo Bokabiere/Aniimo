@@ -1,6 +1,6 @@
 # Composants tiers
 
-Moteur de calcul et données du dossier `public/moteur/`, copiés sans modification (worker.js = planner-worker.js) depuis
+Moteur de calcul et données du dossier `public/moteur/`, copiés sans modification (worker.js, adapté de planner-worker.js, excepté) depuis
 https://github.com/Shinumino/aniimo-homeland-planner (données du jeu, build 3846247). Images du jeu non reprises.
 
 ## Aniimo Homeland Planner

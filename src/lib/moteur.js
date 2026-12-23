@@ -70,6 +70,44 @@ export function competencesManquantes(besoins, competences) {
 
 /** Heures avant l'amélioration : total du moteur, sinon rythme du plan (fraction par heure). */
 export function delaiHeures(temps, rythme) {
-  if (temps?.totalHours != null) return temps.totalHours;
+  if (Number.isFinite(temps?.totalHours)) return temps.totalHours;
   return rythme > 0 ? 1 / rythme : null;
 }
+
+/** « Strawberry x26 + Wood Block x122 » → « Fraise ×26 + Bloc de bois ×122 ». */
+export function produitFr(texte) {
+  return (texte || '').split(' + ').map((p) => {
+    const m = p.match(/^(.*?) x([\d.]+)$/);
+    return m ? `${nomFr(m[1])} ×${m[2]}` : nomFr(p);
+  }).join(' + ');
+}
+
+const ZONES = { 'Heat Furnace': 'Fournaise', 'Cooling Unit': 'Climatisation', Sunlamp: 'Lampe solaire' };
+export const zoneFr = (zone) => (zone ? ZONES[zone.split(' (')[0]] || zone : null);
+
+/** Compétences demandées par un poste, sans doublon. */
+export function travailFr(worker) {
+  if (worker === 'E-mode') return 'Électrique';
+  const arrosage = /\(watering\)/.test(worker || '');
+  const liste = [...new Set([...(worker || '').matchAll(/(\w+) (\d)\+/g)].map((m) => `${EN_FRANCAIS[m[1]] || m[1]} ${m[2]}`))];
+  return liste.join(', ') + (arrosage ? ' (arrosage)' : '');
+}
+
+/** Une ligne par poste du plan. `equipe` : [{ nom, competences }] pour nommer ceux qui peuvent y travailler. */
+export function postes(plan, equipe = []) {
+  return (plan.lines || []).map((l) => {
+    const demandes = [...(l.worker || '').matchAll(/(\w+) (\d)\+/g)];
+    return {
+      cle: `${l.facility}-${l.recipeId}-${l.zone}-${l.worker}`,
+      installation: nomFr(l.facility),
+      produit: produitFr(l.makes),
+      nombre: l.kind === 'bench' && l.benches ? l.benches : Math.ceil(l.count - 1e-6),
+      zone: zoneFr(l.zone),
+      travail: travailFr(l.worker),
+      equipe: equipe.filter((a) => demandes.some((m) => (a.competences[m[1]] || 0) >= Number(m[2]))).map((a) => a.nom),
+    };
+  });
+}
+
+export const avertissementFr = (texte) => (texte.startsWith('No Aniimo left for production')
+  ? 'Aucun Aniimo disponible pour produire à ce niveau.' : texte);
