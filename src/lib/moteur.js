@@ -19,7 +19,9 @@ export const nomFr = (nom) => NOMS[nom] || nom;
 export function lireReglages(texte, niveauActuel) {
   let r = {};
   try { r = JSON.parse(texte) || {}; } catch { /* réglages illisibles : défauts */ }
-  const niveau = Number.isInteger(r.niveau) ? r.niveau : niveauActuel;
+  // Un niveau choisi à l'écran ne vaut que tant que le niveau du joueur n'a pas changé.
+  const garde = Number.isInteger(r.niveau) && (r.base === undefined || r.base === niveauActuel);
+  const niveau = garde ? r.niveau : niveauActuel;
   return {
     niveau: Math.min(NIVEAU_MAX, Math.max(1, niveau)),
     objectif: r.objectif === 'niveau' ? 'niveau' : 'pieces',
@@ -58,20 +60,34 @@ export function competencesEquipe(equipe, db, niveauxDb) {
   return out;
 }
 
+/** « Leisure 2+ Dewy family, Fire 1+ » → [{ code, niveau, famille }]. */
+function metiers(texte) {
+  return [...(texte || '').matchAll(/(\w+) (\d)\+(?: (\w+) family)?/g)]
+    .map((m) => ({ code: m[1], niveau: Number(m[2]), famille: m[3] || null }));
+}
+
+/** Aniimo à loger : postes de production et porteurs. */
+export const aniimoNecessaires = (a) => Math.ceil((a.total || 0) + (a.haulers || 0) - 1e-6);
+
 /** Compétences demandées par le plan (ex. « Fire 3+ ») que l'équipe n'a pas. */
-export function competencesManquantes(besoins, competences) {
+export function competencesManquantes(besoins, competences, porteurs = 0) {
   const manques = new Set();
   for (const cle of Object.keys(besoins || {})) {
-    const m = cle.match(/^(\w+) (\d)\+/);
-    if (m && (competences[m[1]] || 0) < Number(m[2])) manques.add(`${EN_FRANCAIS[m[1]] || m[1]} niv. ${m[2]}`);
+    for (const { code, niveau, famille } of metiers(cle)) {
+      const nom = `${EN_FRANCAIS[code] || code} niv. ${niveau}`;
+      // La famille d'un Aniimo n'est pas connue de l'outil : toujours à vérifier par le joueur.
+      if (famille) manques.add(`${nom} (famille ${famille}, à vérifier)`);
+      else if ((competences[code] || 0) < niveau) manques.add(nom);
+    }
   }
+  if (porteurs > 0 && !competences.Hauling) manques.add('Porter');
   return [...manques].sort((a, b) => a.localeCompare(b, 'fr'));
 }
 
 /** Heures avant l'amélioration : total du moteur, sinon rythme du plan (fraction par heure). */
 export function delaiHeures(temps, rythme) {
   if (Number.isFinite(temps?.totalHours)) return temps.totalHours;
-  return rythme > 0 ? 1 / rythme : null;
+  return rythme > 0 ? 1 / rythme + (temps?.upgradeHours || 0) : null;
 }
 
 /** « Strawberry x26 + Wood Block x122 » → « Fraise ×26 + Bloc de bois ×122 ». */
@@ -89,14 +105,14 @@ export const zoneFr = (zone) => (zone ? ZONES[zone.split(' (')[0]] || zone : nul
 export function travailFr(worker) {
   if (worker === 'E-mode') return 'Électrique';
   const arrosage = /\(watering\)/.test(worker || '');
-  const liste = [...new Set([...(worker || '').matchAll(/(\w+) (\d)\+/g)].map((m) => `${EN_FRANCAIS[m[1]] || m[1]} ${m[2]}`))];
+  const liste = [...new Set(metiers(worker).map((m) => `${EN_FRANCAIS[m.code] || m.code} ${m.niveau}${m.famille ? ` (famille ${m.famille})` : ''}`))];
   return liste.join(', ') + (arrosage ? ' (arrosage)' : '');
 }
 
 /** Une ligne par poste du plan. `equipe` : [{ nom, competences }] pour nommer ceux qui peuvent y travailler. */
 export function postes(plan, equipe = []) {
   return (plan.lines || []).map((l) => {
-    const demandes = [...(l.worker || '').matchAll(/(\w+) (\d)\+/g)];
+    const demandes = metiers(l.worker).filter((m) => !m.famille);
     return {
       cle: `${l.facility}-${l.recipeId}-${l.zone}-${l.worker}`,
       installation: nomFr(l.facility),
@@ -104,7 +120,7 @@ export function postes(plan, equipe = []) {
       nombre: l.kind === 'bench' && l.benches ? l.benches : Math.ceil(l.count - 1e-6),
       zone: zoneFr(l.zone),
       travail: travailFr(l.worker),
-      equipe: equipe.filter((a) => demandes.some((m) => (a.competences[m[1]] || 0) >= Number(m[2]))).map((a) => a.nom),
+      equipe: equipe.filter((a) => demandes.some((m) => (a.competences[m.code] || 0) >= m.niveau)).map((a) => a.nom),
     };
   });
 }

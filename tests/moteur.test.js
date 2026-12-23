@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr, produitFr, travailFr, postes, avertissementFr } from '../src/lib/moteur.js';
+import { NIVEAU_MAX, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes, delaiHeures, nomFr, produitFr, travailFr, postes, avertissementFr, aniimoNecessaires } from '../src/lib/moteur.js';
 
 const require = createRequire(import.meta.url);
 const D = require('../public/moteur/data.js');
@@ -102,4 +102,23 @@ test('avertissement « aucun Aniimo » traduit, les autres gardés', () => {
 });
 test('délai infini : inconnu', () => {
   assert.equal(delaiHeures({ totalHours: Infinity }, 0), null);
+});
+
+test('métier réservé à une famille : nommé, et aucun Aniimo proposé à tort', () => {
+  assert.equal(travailFr('Leisure 2+ Dewy family'), 'Loisir 2 (famille Dewy)');
+  const plan = { lines: [{ facility: 'Dewy House', makes: 'Pearl x1', count: 1, kind: 'dedicated', worker: 'Leisure 2+ Dewy family', recipeId: 1 }] };
+  assert.deepEqual(postes(plan, [{ nom: 'Autre', competences: { Leisure: 3 } }])[0].equipe, []);
+  assert.deepEqual(competencesManquantes({ 'Leisure 2+ Dewy family': 1 }, { Leisure: 3 }), ['Loisir niv. 2 (famille Dewy, à vérifier)']);
+});
+test('niveau enregistré abandonné quand le niveau du joueur change', () => {
+  assert.equal(lireReglages('{"niveau":15,"base":8}', 8).niveau, 15);
+  assert.equal(lireReglages('{"niveau":8,"base":8}', 9).niveau, 9);
+});
+test('délai au rythme du plan : durée des travaux incluse', () => {
+  assert.equal(delaiHeures({ totalHours: Infinity, upgradeHours: 2 }, 0.25), 6);
+});
+test('porteurs : comptés et signalés', () => {
+  assert.equal(aniimoNecessaires({ total: 17.2, haulers: 2 }), 20);
+  assert.deepEqual(competencesManquantes({}, {}, 2), ['Porter']);
+  assert.deepEqual(competencesManquantes({}, { Hauling: 1 }, 2), []);
 });

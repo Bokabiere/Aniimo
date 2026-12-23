@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   NIVEAU_MAX, CLE_REGLAGES, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes,
-  delaiHeures, postes, nomFr, zoneFr, avertissementFr,
+  delaiHeures, postes, nomFr, zoneFr, avertissementFr, aniimoNecessaires,
 } from '../lib/moteur.js';
 import { niveauxAniimo } from '../lib/optimisation.js';
 import { formatDuration } from '../lib/progression.js';
@@ -42,8 +42,8 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
 
   const changer = (k, v) => setReglages((r) => ({ ...r, [k]: v }));
   useEffect(() => {
-    try { localStorage.setItem(CLE_REGLAGES, JSON.stringify(reglages)); } catch { /* stockage indisponible */ }
-  }, [reglages]);
+    try { localStorage.setItem(CLE_REGLAGES, JSON.stringify({ ...reglages, base: niveauActuel })); } catch { /* stockage indisponible */ }
+  }, [reglages, niveauActuel]);
 
   useEffect(() => {
     let annule = false;
@@ -68,7 +68,7 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
   const { resultat, erreur } = etat;
   const plan = resultat?.plan;
   const liste = useMemo(() => (plan ? postes(plan, reglages.mesAniimo ? membres : []) : []), [plan, membres, reglages.mesAniimo]);
-  const manquantes = plan && reglages.mesAniimo ? competencesManquantes(plan.abilityNeeds, mesCompetences) : [];
+  const manquantes = plan && reglages.mesAniimo ? competencesManquantes(plan.abilityNeeds, mesCompetences, plan.aniimo?.haulers) : [];
   const dernier = reglages.niveau >= NIVEAU_MAX;
   const delai = resultat && !dernier ? delaiHeures(resultat.temps, reglages.objectif === 'niveau' ? plan.rvRate : null) : null;
 
@@ -114,14 +114,14 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
           {plan.warnings?.length > 0 && <ul className="text-amber-300 text-sm">{plan.warnings.map((w) => <li key={w}>{avertissementFr(w)}</li>)}</ul>}
           {!liste.length && <p className="text-slate-300">Rien à produire à ce niveau.</p>}
           {reglages.mesAniimo && !equipe.length && <p className="text-amber-300">Votre équipe est vide : ajoutez vos Aniimo dans l’onglet Équipe.</p>}
-          {manquantes.length > 0 && <p className="text-amber-300">Compétences qui manquent à votre équipe : {manquantes.join(', ')}. Les chiffres supposent que vous les trouverez.</p>}
+          {manquantes.length > 0 && <p className="text-amber-300">Compétences manquantes ou à vérifier dans votre équipe : {manquantes.join(', ')}. Les chiffres supposent que vous les trouverez.</p>}
 
           {liste.length > 0 && (
             <>
               <section className="grid gap-3 sm:grid-cols-3">
                 {[
                   ['Pièces par heure', Math.round(plan.coinPerHour || 0).toLocaleString('fr-FR')],
-                  ['Aniimo nécessaires', plan.aniimo ? `${Math.ceil(plan.aniimo.total - 1e-6)} / ${plan.aniimo.cap}` : '—'],
+                  ['Aniimo nécessaires', plan.aniimo ? `${aniimoNecessaires(plan.aniimo)} / ${plan.aniimo.cap}` : '—'],
                   [dernier ? 'Niveau suivant' : `Avant le niveau ${reglages.niveau + 1}`,
                     dernier ? 'Dernier niveau couvert' : delai == null ? 'Non estimable' : formatDuration(delai)],
                 ].map(([titre, valeur]) => (
