@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PLANS from '../data/sanctuaire_plans.json';
 import { classer, empreinteDepuisSource, planStable, signatureDepuisSource, analyseMinimapVideo,
   observationCarteDepuisSource, observationCarteDepuisVideo } from '../lib/reconnaissance-plan.js';
-import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties } from '../lib/salle-depart.js';
+import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties, taillesDepuisRayon } from '../lib/salle-depart.js';
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
 import { creerSuiviAsync } from '../lib/suivi-async.js';
@@ -787,7 +787,9 @@ export default function CartesSanctuaire() {
 
         // Phase 1 : lecture de la minimap jusqu'à une salle d'arrivée stable (ou transition en suivi si lancé en couloir).
         if (session.verrou === null) {
-          if (mm && mm.signature && !session.manuel) session.tailleMM = 2 * mm.signature.demi + 1;
+          // Taille de la salle de départ : déduite du cercle de la minimap (la mesure de la salle la surestime).
+          // Lancé en cours de partie, elle reste libre : plusieurs échelles sont essayées au premier recalage.
+          if (mm && session.departConfirme && !session.manuel) session.tailleMM = mm.rayon ? 0.48 * mm.rayon : mm.signature ? 2 * mm.signature.demi + 1 : null;
           if (session.tHisto1 === null || tSec - session.tHisto1 >= 0.35) {
             session.tHisto1 = tSec;
             session.histo1.push(signature ? { id: signature.sorties || '-', score: 1 } : (mm ? { id: '-', score: 1 } : null));
@@ -817,7 +819,7 @@ export default function CartesSanctuaire() {
             if (session.departConfirme) {
               session.hyps = creerHypotheses(candidats(refs), session.verrou ? { sortiesDepart: session.verrou, scoreSalleFn: scoreSalle } : undefined);
             } else if (!session.tailleMM) {
-              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, null);
+              const init = recalageGlobalInitial(candidats(refs), mm, centrePx, null, mm.rayon ? taillesDepuisRayon(mm.rayon) : undefined);
               session.hyps = init.hyps;
               session.tailleMM = init.tailleMM;
               session.recalageTardifFait = true;

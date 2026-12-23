@@ -369,18 +369,49 @@ export function reperesMinimap(rgba, w, h) {
   };
 }
 
+/**
+ * Rayon (px) du cercle de la minimap pour un écran de jeu `largeur` x `hauteur` : l'interface suit la hauteur en 16:9
+ * (mesuré sur une capture 1919x1079 : environ 94 px).
+ */
+export function rayonCercleMinimap(largeur, hauteur) {
+  return 0.087 * Math.min(hauteur, (largeur * 9) / 16);
+}
+
+/** Tailles possibles (px de minimap) de la salle de départ pour un cercle de rayon `rayon`, à essayer quand on ne la connaît pas. */
+export function taillesDepuisRayon(rayon) {
+  return [0.44, 0.46, 0.48, 0.5, 0.52].map((k) => k * rayon);
+}
+
+/** Sol teinté en bleu (salle d'eau) : trop coloré pour `masqueClair`. À n'appliquer qu'à l'intérieur du cercle. */
+const estSolBleu = (r, g, b) => b - r > 30 && g > r && (r + g + b) / 3 >= 110;
+
 /** Analyse de la minimap : { signature, plein, w, h, centre, portes, lumMin } (fonctionne aussi dans un couloir où signature est null). */
-export function analyserMinimap(rgba, w, h, { centreAttendu = null } = {}) {
+export function analyserMinimap(rgba, w, h, { centreAttendu = null, rayon = null } = {}) {
   const lumMin = Math.min(SEUILS.minimap.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.minimap.lumMin, satMax: SEUILS.minimap.satMax, plancher: 78 }));
   const masque = masqueClair(rgba, w, h, { ...SEUILS.minimap, lumMin });
-  const plein = remplirTrous(masque, w, h);
+  let plein = remplirTrous(masque, w, h);
   let nbSol = 0;
   for (let i = 0; i < plein.length; i++) nbSol += plein[i];
   if (nbSol < w * h * 0.005 || nbSol > w * h * 0.9) return null;
-  const signature = signatureSalle(masque, w, h);
+  let signature = signatureSalle(masque, w, h);
   const centre = centreJoueur(rgba, w, h, signature ? signature.boite : null, { plein, attendu: centreAttendu });
   if (!signature && !centre) return null;
-  return { signature, plein, w, h, centre, portes: reperesMinimap(rgba, w, h), lumMin };
+  let image = rgba;
+  // La flèche du joueur est le centre de la minimap : tout ce qui est hors du cercle (textes, icônes d'équipe) est ignoré.
+  if (rayon && centre) {
+    image = Uint8Array.from(rgba);
+    const utile = 0.95 * rayon; // l'anneau clair du bord n'est pas du sol
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (Math.hypot(x - centre.x, y - centre.y) > utile) { masque[i] = 0; image[i * 4 + 3] = 0; }
+        else if (estSolBleu(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2])) masque[i] = 1;
+      }
+    }
+    plein = remplirTrous(masque, w, h);
+    signature = signatureSalle(masque, w, h);
+  }
+  return { signature, plein, w, h, centre, portes: reperesMinimap(image, w, h), lumMin, rayon };
 }
 
 /**

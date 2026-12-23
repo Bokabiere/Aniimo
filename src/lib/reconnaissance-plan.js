@@ -6,7 +6,7 @@
  * (similarité cosinus × pénalité de proportions). Tout se fait localement, dans le navigateur.
  */
 
-import { signatureDepuisRGBA, observerCarte, analyserMinimap, masqueClair, remplirTrous, SEUILS } from './salle-depart.js';
+import { signatureDepuisRGBA, observerCarte, analyserMinimap, rayonCercleMinimap, masqueClair, remplirTrous, SEUILS } from './salle-depart.js';
 
 export const TAILLE_EMPREINTE = 48;
 
@@ -182,5 +182,8 @@ export function analyseMinimapVideo(video, { zone = null, centreAttendu = null }
   if (!video || !video.videoWidth || !video.videoHeight) return null;
   const { rgba, w, h } = rgbaDepuisImage(video, 640, zone);
   const attendu = centreAttendu ? { x: centreAttendu.x * w, y: centreAttendu.y * h } : null;
-  return analyserMinimap(rgba, w, h, { centreAttendu: attendu });
+  // Rayon du cercle ramené à l'échelle de l'image analysée (zone recadrée puis réduite).
+  const largeurZone = zone ? Math.round(zone.w * video.videoWidth) : video.videoWidth;
+  const rayon = rayonCercleMinimap(video.videoWidth, video.videoHeight) * (w / Math.max(1, largeurZone));
+  return analyserMinimap(rgba, w, h, { centreAttendu: attendu, rayon });
 }

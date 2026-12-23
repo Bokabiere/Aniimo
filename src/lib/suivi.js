@@ -180,10 +180,9 @@ export function calibrerEchelle(h, r, mm, centre, { de = 20, a = 170 } = {}) {
  * Lancement tardif en cours de partie : cherche globalement la position du joueur sur chaque plan candidat
  * (avec plusieurs échelles de repli si `tailleMM` est absente). Renvoie `{ hyps, tailleMM }`.
  */
-export function recalageGlobalInitial(refs, mm, centre, tailleMM = null) {
-  const tailles = tailleMM ? [tailleMM] : [55, 80, 110];
+export function recalageGlobalInitial(refs, mm, centre, tailleMM = null, essais = [55, 80, 110]) {
+  const tailles = tailleMM ? [tailleMM] : essais;
   const valides = refs.filter((r) => r.refPad && r.taille);
-  const scoreParTaille = new Map(tailles.map((t) => [t, 0]));
   const hyps = [];
   for (const r of valides) {
     let meilleur = null;
@@ -192,7 +191,6 @@ export function recalageGlobalInitial(refs, mm, centre, tailleMM = null) {
       const ech = echantillonnerMinimap(mm.plein, mm.w, mm.h, centre, r.taille / t, RAYON_DISQUE * r.taille, 2);
       const res = localiser(ech, r.refPad, { pas: 2 });
       if (res) {
-        scoreParTaille.set(t, scoreParTaille.get(t) + Math.max(0, res.corr));
         if (!meilleur || res.corr > meilleur.corr) { meilleur = res; meilleureTaille = t; }
       }
     }
@@ -202,8 +200,17 @@ export function recalageGlobalInitial(refs, mm, centre, tailleMM = null) {
   }
   let tailleRetenue = tailles[0];
   if (!tailleMM && tailles.length > 1) {
+    // La bonne échelle est celle où un plan colle le mieux (et non la moyenne de tous les plans, presque tous faux).
     let maxS = -1;
-    for (const [t, s] of scoreParTaille.entries()) if (s > maxS) { maxS = s; tailleRetenue = t; }
+    for (const h of hyps) if (h.corr > maxS) { maxS = h.corr; tailleRetenue = h._t; }
+    for (const h of hyps) {
+      if (h._t === tailleRetenue) continue;
+      const r = valides.find((x) => x.id === h.id);
+      const res = localiser(echantillonnerMinimap(mm.plein, mm.w, mm.h, centre, r.taille / tailleRetenue, RAYON_DISQUE * r.taille, 2), r.refPad, { pas: 2 });
+      const corr = res ? Math.max(0, res.corr) : 0;
+      if (res) h.pos = { x: res.fx ?? res.x, y: res.fy ?? res.y };
+      Object.assign(h, { score: corr, corr, perdus: corr >= CORR_MIN ? 0 : 1 });
+    }
   }
   hyps.forEach((h) => { delete h._t; });
   return { hyps, tailleMM: tailleRetenue };
