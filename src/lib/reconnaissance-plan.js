@@ -185,13 +185,26 @@ export function signatureDepuisVideo(video, { zone = null } = {}) {
   return signatureDepuisRGBA(rgba, w, h);
 }
 
+/** Dessins des deux icônes de porte, pour les reconnaître sur la minimap. `urls` : { orange, bleu }. */
+export async function chargerModelesPortes(urls) {
+  const charger = async (src) => {
+    const image = await chargerImage(src);
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0, 64, 64);
+    return { rgba: ctx.getImageData(0, 0, 64, 64).data, n: 64 };
+  };
+  return { orange: await charger(urls.orange), bleu: await charger(urls.bleu) };
+}
+
 /** Analyse de la minimap sur l'image courante d'un <video> : { signature, plein, w, h, centre, portes, lumMin } ou null. */
-export function analyseMinimapVideo(video, { zone = null, centreAttendu = null } = {}) {
+export function analyseMinimapVideo(video, { zone = null, centreAttendu = null, modeles = null } = {}) {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
   const { rgba, w, h } = rgbaDepuisImage(video, 640, zone);
   const attendu = centreAttendu ? { x: centreAttendu.x * w, y: centreAttendu.y * h } : null;
   // Rayon du cercle ramené à l'échelle de l'image analysée (zone recadrée puis réduite).
   const largeurZone = zone ? Math.round(zone.w * video.videoWidth) : video.videoWidth;
   const rayon = rayonCercleMinimap(video.videoWidth, video.videoHeight) * (w / Math.max(1, largeurZone));
-  return analyserMinimap(rgba, w, h, { centreAttendu: attendu, rayon });
+  return analyserMinimap(rgba, w, h, { centreAttendu: attendu, rayon, modeles });
 }

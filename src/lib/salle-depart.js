@@ -7,6 +7,8 @@
  * Logique pure (sans React ni canvas), testée par `npm test`.
  */
 
+import { detecterPortes } from './portes.js';
+
 export const DIRECTIONS = ['N', 'E', 'S', 'O'];
 
 /** Masque binaire des pixels « praticables » : clairs et peu colorés (sol gris des salles et couloirs). */
@@ -267,16 +269,19 @@ function taches(rgba, w, h, test) {
     if (!relie[depart] || vu[depart]) continue;
     const pile = [depart];
     vu[depart] = 1;
-    let aire = 0, sx = 0, sy = 0;
+    let aire = 0, sx = 0, sy = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
     while (pile.length) {
       const i = pile.pop();
       const x = i % w, y = (i / w) | 0;
-      if (masque[i]) { aire++; sx += x; sy += y; }
+      if (masque[i]) {
+        aire++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
         if (j >= 0 && relie[j] && !vu[j]) { vu[j] = 1; pile.push(j); }
       }
     }
-    if (aire) out.push({ x: sx / aire, y: sy / aire, aire });
+    if (aire) out.push({ x: sx / aire, y: sy / aire, aire, largeur: x1 - x0 + 1, hauteur: y1 - y0 + 1 });
   }
   return out.sort((a, b) => b.aire - a.aire);
 }
@@ -359,9 +364,24 @@ export function lumMinAdaptative(rgba, w, h, { lumMax = 140, satMax = 40, planch
  * Icônes de portes visibles sur la minimap (orange = entrée principale, bleue = entrée secondaire), chacune indépendamment :
  * { orange: {x, y} | null, bleu: {x, y} | null } en pixels de la minimap. Sert de repère pour recaler la position.
  */
-export function reperesMinimap(rgba, w, h) {
-  const orange = plusGrandeTache(rgba, w, h, (t, s, v) => t >= 15 && t <= 45 && s > 0.5 && v > 0.6);
-  const bleu = plusGrandeTache(rgba, w, h, (t, s, v) => t >= 200 && t <= 235 && s > 0.35 && v > 0.7);
+export function reperesMinimap(rgba, w, h, { plein = null, rayon = null } = {}) {
+  // Une icône de porte est petite, à peu près carrée et posée sur le sol de la carte. Sans ce tri, le décor vu à travers
+  // la minimap (eau bleue, murs orangés) est pris pour une porte.
+  const estIcone = (c) => {
+    if (!rayon || !plein) return true;
+    const cote = Math.max(c.largeur, c.hauteur);
+    if (cote > 0.45 * rayon || cote > 1.6 * Math.min(c.largeur, c.hauteur)) return false;
+    const r = 0.75 * cote + 2;
+    let sol = 0;
+    for (let k = 0; k < 16; k++) {
+      const x = Math.round(c.x + r * Math.cos((k * Math.PI) / 8)), y = Math.round(c.y + r * Math.sin((k * Math.PI) / 8));
+      if (x >= 0 && y >= 0 && x < w && y < h && plein[y * w + x]) sol++;
+    }
+    return sol >= 8;
+  };
+  const porte = (test) => taches(rgba, w, h, test).find(estIcone) || null;
+  const orange = porte((t, s, v) => t >= 15 && t <= 45 && s > 0.5 && v > 0.6);
+  const bleu = porte((t, s, v) => t >= 200 && t <= 235 && s > 0.35 && v > 0.7);
   const minAire = Math.max(20, w * h * 0.0003);
   return {
     orange: orange && orange.aire >= minAire ? { x: orange.x, y: orange.y } : null,
@@ -392,7 +412,7 @@ export function taillesDepuisRayon(rayon) {
 const estSolBleu = (r, g, b) => b - r > 30 && g - r >= 15 && (r + g + b) / 3 >= 110;
 
 /** Analyse de la minimap : { signature, plein, w, h, centre, portes, lumMin } (fonctionne aussi dans un couloir où signature est null). */
-export function analyserMinimap(rgba, w, h, { centreAttendu = null, rayon = null } = {}) {
+export function analyserMinimap(rgba, w, h, { centreAttendu = null, rayon = null, modeles = null } = {}) {
   const lumMin = Math.min(SEUILS.minimap.lumMin, lumMinAdaptative(rgba, w, h, { lumMax: SEUILS.minimap.lumMin, satMax: SEUILS.minimap.satMax, plancher: 78 }));
   const masque = masqueClair(rgba, w, h, { ...SEUILS.minimap, lumMin });
   let plein = remplirTrous(masque, w, h);
@@ -417,7 +437,9 @@ export function analyserMinimap(rgba, w, h, { centreAttendu = null, rayon = null
     plein = remplirTrous(masque, w, h);
     signature = signatureSalle(masque, w, h);
   }
-  return { signature, plein, w, h, centre, portes: reperesMinimap(image, w, h), lumMin, rayon };
+  return { signature, plein, w, h, centre, portes: modeles && rayon && centre
+    ? detecterPortes(image, w, h, rayon, modeles, { centre, plein })
+    : reperesMinimap(image, w, h, { plein, rayon }), lumMin, rayon };
 }
 
 /**

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PLANS from '../data/sanctuaire_plans.json';
 import { classer, empreinteDepuisSource, planStable, signatureDepuisSource, analyseMinimapVideo,
-  observationCarteDepuisSource, observationCarteDepuisVideo, observationFormeDepuisVideo } from '../lib/reconnaissance-plan.js';
+  observationCarteDepuisSource, observationCarteDepuisVideo, observationFormeDepuisVideo, chargerModelesPortes } from '../lib/reconnaissance-plan.js';
 import { planSur } from '../lib/carte-forme.js';
+import { classerParPorte, cumulerPortes } from '../lib/portes.js';
 import { classerParSalle, classerParCarte, scoreCarte, scoreSalle, vecteurPlan, libelleSorties, taillesDepuisRayon, TAILLE_SALLE_REF } from '../lib/salle-depart.js';
 import { preparerRef, positionDepuisCarte, recalageRepere, RAYON_DISQUE } from '../lib/localisation.js';
 import { creerFiltre, mettreAJourFiltre, extrapoler, qualiteCorrelation } from '../lib/lissage.js';
@@ -713,9 +714,11 @@ export default function CartesSanctuaire() {
       tHisto1: null, tDerniereMesure: null, histo1: [], histo2: [], verrou: null, occupe: false, dernierStable: null,
       centre: null, tailleMM: null, hyps: null, courant: null, force: null, departConfirme: false,
       recalageTardifFait: false, confirmCarte: 0, idCarteConfirm: null, tDerniereMM: null, aQuitteDepart: false,
-      nbPorteOrangeReset: 0, passesTardif: 0, tDebutSuivi: null, dernierePosDist: 0,
+      modeles: null, tPorte: null, cumulPorte: {}, nbPorteOrangeReset: 0, passesTardif: 0, tDebutSuivi: null, dernierePosDist: 0,
     };
     sessionRef.current = session;
+    chargerModelesPortes({ orange: img('aniimo/sanctuaire/marks/door-main.webp'), bleu: img('aniimo/sanctuaire/marks/door-side.webp') })
+      .then((m) => { session.modeles = m; }).catch(() => {}); // sans les dessins : repérage par la couleur
     demarrerEnreg(); // le trajet est toujours enregistré : une partie ratée reste analysable après coup
     flux.getVideoTracks()[0]?.addEventListener('ended', arreterAuto);
     setAuto(true); setPhaseAuto(1); setPlanDetecte(null); setResultats(null); setSalle(null); setPosition(null); setVerrouAuto(false); setMsgAuto(null);
@@ -741,7 +744,7 @@ export default function CartesSanctuaire() {
         if (sessionRef.current !== session) return;
         const zoneMinimap = zoneRef.current || ZONE_PAR_DEFAUT;
         if (majUI) setApercu(dessiner(480, null));
-        const mmBrut = analyseMinimapVideo(video, { zone: zoneMinimap, centreAttendu: session.centre });
+        const mmBrut = analyseMinimapVideo(video, { zone: zoneMinimap, centreAttendu: session.centre, modeles: session.modeles });
         // Minimap réellement visible ? Une fois la flèche du joueur repérée, elle reste au même endroit de la minimap.
         // Dans les couloirs, `signature` peut être null : on s'appuie sur la flèche du joueur et le masque `plein`.
         const flecheAttendue = !!session.centre;
@@ -818,6 +821,7 @@ export default function CartesSanctuaire() {
           else if (!porteOrangeProche) session.nbPorteOrangeReset = 0;
           if ((porteOrangeProche && pausePrecedente >= 6) || session.nbPorteOrangeReset >= 4 || autreCarteDepart) {
             viderEtatSession(session);
+            session.cumulPorte = {}; session.tPorte = null;
             proxRef.current.clear();
             exclusRef.current = new Set(); setExclus([]); setVerrouille(null); setVerrouAuto(false);
             setResultats(null); setPlanDetecte(null); setSalle(null); setPhaseAuto(1); setPosition(null);
@@ -850,7 +854,8 @@ export default function CartesSanctuaire() {
           const rm = refs.find((x) => x.id === session.force);
           if (hm && rm && rm.refPad) {
             const c = calibrerEchelle(hm, rm, mm, { x: mm.centre.x, y: mm.centre.y });
-            if (c) session.tailleMM = c.taille;
+            // Échelle non mesurable à l'endroit cliqué : on prend le rayon du cercle, sinon le suivi ne repartirait jamais.
+            session.tailleMM = c ? c.taille : mm.rayon;
           }
         }
         const suiviPossible = !pivoteRef.current && mm && session.centre && (session.tailleMM || !session.departConfirme) && (session.verrou !== null || !!session.force);
@@ -887,7 +892,7 @@ export default function CartesSanctuaire() {
             }
           }
           // Aucun plan n'est éliminé en cours de route : le bon peut n'émerger qu'après plusieurs salles.
-          session.courant = decision(session.hyps, { courant: session.courant, marge: 0.04, minTicks: 3 });
+          session.courant = decision(session.hyps, { courant: session.courant, marge: 0.1, minTicks: 8 });
           if (!carte) {
             const classees = classerHypotheses(session.hyps);
             resultat = { liste: classees.map((h) => ({ id: h.id, score: h.score })), exacts: resultat.exacts };
@@ -903,7 +908,13 @@ export default function CartesSanctuaire() {
         const second = resultat.liste[1];
         if (!session.force) {
           let idAuto = null;
-          if (carte && carte.vecteur && tete && tete.score >= 0.8 && (tete.score - (second?.score || 0)) >= 0.12) {
+          // Porte vue sur la minimap : sa couleur et la forme des salles autour désignent le plan.
+          const couleur = mm?.portes?.bleu ? 'bleu' : mm?.portes?.orange ? 'orange' : null;
+          if (couleur && !pivoteRef.current && (session.tPorte === null || tSec - session.tPorte >= 1)) {
+            session.tPorte = tSec;
+            idAuto = cumulerPortes(session.cumulPorte, classerParPorte(mm, couleur, candidats(refs), session.tailleMM || mm.rayon));
+          }
+          if (!idAuto && carte && carte.vecteur && tete && tete.score >= 0.8 && (tete.score - (second?.score || 0)) >= 0.12) {
             session.confirmCarte = session.idCarteConfirm === tete.id ? (session.confirmCarte || 0) + 1 : 1;
             session.idCarteConfirm = tete.id;
             if (session.confirmCarte >= 2) idAuto = tete.id;
@@ -931,7 +942,7 @@ export default function CartesSanctuaire() {
         }
 
         // Plan décidé : carte ouverte (vecteur entre les portes) > suivi multi-hypothèses > salle d'arrivée si un seul plan convient.
-        const parCarte = carte && tete && tete.score >= 0.6 ? tete.id : null;
+        const parCarte = carte && tete && tete.score >= 0.6 && tete.score - (second?.score || 0) >= 0.12 ? tete.id : null;
         const parSalle = !suiviPossible && !carte && resultat.exacts && resultat.exacts.length === 1 ? resultat.exacts[0] : null;
         const decide = session.force || parCarte || session.courant || parSalle || null;
         setPlanDetecte(decide);
@@ -956,7 +967,7 @@ export default function CartesSanctuaire() {
             const p = positionDepuisCarte(carte, ref);
             if (p) { mesure = { x: p.x, y: p.y, c: 1, source: 'carte' }; if (h) h.pos = { x: p.x, y: p.y }; } // la carte recale aussi le suivi
           }
-          if (!mesure && h && h.perdus === 0) mesure = { x: h.pos.x, y: h.pos.y, c: 0.3 + 0.7 * qualiteCorrelation(h.corr, CORR_MIN), source: 'minimap' };
+          if (!mesure && suiviPossible && h && h.perdus === 0) mesure = { x: h.pos.x, y: h.pos.y, c: 0.3 + 0.7 * qualiteCorrelation(h.corr, CORR_MIN), source: 'minimap' };
           // Repère : une porte (orange / bleue) visible sur la minimap, compatible avec la position suivie.
           if (!(mesure && mesure.source === 'carte') && h && mm && mm.centre && mm.portes && session.tailleMM) {
             const pinPx = (type) => { const q = PLANS.find((x) => x.id === decide)?.pins.find((y) => y.type === type); return q ? { x: (q.x / 100) * ref.largeur, y: (q.y / 100) * ref.hauteur } : null; };

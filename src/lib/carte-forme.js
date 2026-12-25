@@ -44,16 +44,16 @@ function evaluer(obs, ref, s, tx, ty) {
   return (a / obs.sol.length) + (b / obs.vide.length) - 1; // 0 = hasard, 1 = parfait
 }
 
-function chercher(obs, ref) {
+function chercher(obs, ref, { pasEchelle = 1.06, pas = 4 } = {}) {
   const xs = obs.sol.map((p) => p[0]), ys = obs.sol.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const { w, h } = ref.refPad;
   const court = { sol: obs.sol.filter((_, i) => i % 3 === 0), vide: obs.vide.filter((_, i) => i % 3 === 0) };
   const k = obs.largeur / 1280;
   const essais = [];
-  for (let s = 0.2 / k; s <= 0.85 / k; s *= 1.06) {
-    for (let ty = -y0 * s - 12; ty <= h - y1 * s + 12; ty += 4) {
-      for (let tx = -x0 * s - 12; tx <= w - x1 * s + 12; tx += 4) {
+  for (let s = 0.2 / k; s <= 0.85 / k; s *= pasEchelle) {
+    for (let ty = -y0 * s - 12; ty <= h - y1 * s + 12; ty += pas) {
+      for (let tx = -x0 * s - 12; tx <= w - x1 * s + 12; tx += pas) {
         const v = evaluer(court, ref, s, tx, ty);
         if (essais.length < 30 || v > essais[essais.length - 1].v) {
           essais.push({ v, s, tx, ty });
@@ -78,9 +78,15 @@ function chercher(obs, ref) {
   return best;
 }
 
+const FINALISTES = 8;
+
 /** Plans triés par ressemblance avec la carte observée. `refs` : { id, refPad }. */
 export function classerForme(obs, refs) {
-  return refs.filter((r) => r.refPad).map((r) => ({ id: r.id, ...chercher(obs, r) })).sort((a, b) => b.score - a.score);
+  const trier = (l) => l.sort((a, b) => b.score - a.score);
+  // Tri grossier sur tous les plans, puis recherche complète sur les meilleurs seulement.
+  const grossier = trier(refs.filter((r) => r.refPad).map((r) => ({ id: r.id, ref: r, ...chercher(obs, r, { pasEchelle: 1.09, pas: 6 }) })));
+  const fins = grossier.slice(0, FINALISTES).map((g) => ({ id: g.id, ...chercher(obs, g.ref) }));
+  return trier([...fins, ...grossier.slice(FINALISTES).map(({ id, score, s, tx, ty }) => ({ id, score, s, tx, ty }))]);
 }
 
 /** Plan reconnu avec certitude (net et loin devant le suivant), sinon null. */
