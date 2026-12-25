@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import PLANS from '../data/sanctuaire_plans.json';
+import PLANS_SOURCE from '../data/sanctuaire_plans.json';
+import BOSS_OBSERVES from '../data/boss_observes.json';
+import { ajouterBossObserves } from '../lib/boss-observes.js';
 import { classer, empreinteDepuisSource, planStable, signatureDepuisSource, analyseMinimapVideo,
   observationCarteDepuisSource, observationCarteDepuisVideo, observationFormeDepuisVideo, chargerModelesPortes } from '../lib/reconnaissance-plan.js';
 import { planSur } from '../lib/carte-forme.js';
@@ -29,6 +31,7 @@ const CLE_ZONE = 'aniimo_zone_minimap_v1';
 const ZONE_PAR_DEFAUT = { x: 0, y: 0, w: 0.25, h: 0.35 };
 const CLE_FAITS = 'aniimo_pins_faits_v1';
 const CLE_AUTO_COCHER = 'aniimo_auto_cocher_v1';
+const PLANS = ajouterBossObserves(PLANS_SOURCE, BOSS_OBSERVES);
 const PARTAGE_ECRAN_DISPONIBLE = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
 
 const BASE = (import.meta.env?.BASE_URL || '/').replace(/\/?$/, '/');
