@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  NIVEAU_MAX, CLE_REGLAGES, lireReglages, entreesMoteur, competencesEquipe, competencesManquantes,
+  NIVEAU_MAX, CLE_REGLAGES, lireReglages, entreesMoteur,
   delaiHeures, postes, nomFr, produitFr, zoneFr, avertissementFr, aniimoNecessaires,
 } from '../lib/moteur.js';
-import { niveauxAniimo } from '../lib/optimisation.js';
 import { formatDuration } from '../lib/progression.js';
 import PlanParcelles from './PlanParcelles.jsx';
 
@@ -28,17 +27,10 @@ function lire() {
 
 const champ = 'bg-slate-900 border border-slate-600 rounded px-2 py-1';
 
-export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
+export default function Planificateur({ niveauActuel }) {
   const [reglages, setReglages] = useState(() => lireReglages(lire(), niveauActuel));
   const [etat, setEtat] = useState({ cle: null, resultat: null, erreur: null });
-  const membres = useMemo(
-    () => db.filter((a) => equipe.includes(a.nom)).map((a) => ({
-      nom: a.nom, competences: competencesEquipe([a.nom], db, niveauxDb),
-    })),
-    [db, equipe, niveauxDb],
-  );
-  const mesCompetences = useMemo(() => competencesEquipe(equipe, db, niveauxDb), [equipe, db, niveauxDb]);
-  const cle = JSON.stringify([reglages, reglages.mesAniimo ? mesCompetences : null]);
+  const cle = JSON.stringify(reglages);
 
   const changer = (k, v) => setReglages((r) => ({ ...r, [k]: v }));
   useEffect(() => {
@@ -57,9 +49,7 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
     };
     chargerMoteur().then(({ D, P }) => {
       if (annule) return;
-      // Sans équipe saisie, « Les miens » ne limite pas le calcul : tout est alors signalé manquant.
-      const limite = reglages.mesAniimo && Object.keys(mesCompetences).length ? mesCompetences : null;
-      ouvrier.postMessage({ id: 1, inputs: entreesMoteur(D, P, reglages, Math.floor(Date.now() / 1000), limite) });
+      ouvrier.postMessage({ id: 1, inputs: entreesMoteur(D, P, reglages, Math.floor(Date.now() / 1000)) });
     }).catch((e) => echec(e.message));
     return () => { annule = true; ouvrier.terminate(); };
   }, [cle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,8 +57,7 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
   const enCours = etat.cle !== cle;
   const { resultat, erreur } = etat;
   const plan = resultat?.plan;
-  const liste = useMemo(() => (plan ? postes(plan, reglages.mesAniimo ? membres : []) : []), [plan, membres, reglages.mesAniimo]);
-  const manquantes = plan && reglages.mesAniimo ? competencesManquantes(plan.abilityNeeds, mesCompetences, plan.aniimo?.haulers) : [];
+  const liste = useMemo(() => (plan ? postes(plan) : []), [plan]);
   const dernier = reglages.niveau >= NIVEAU_MAX;
   const delai = resultat && !dernier ? delaiHeures(resultat.temps, reglages.objectif === 'niveau' ? plan.rvRate : null) : null;
 
@@ -84,12 +73,6 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
           <select value={reglages.objectif} onChange={(e) => changer('objectif', e.target.value)} className={champ}>
             <option value="pieces">Gagner le plus de pièces</option>
             <option value="niveau">Atteindre le niveau suivant</option>
-          </select>
-        </label>
-        <label>Aniimo{' '}
-          <select value={reglages.mesAniimo ? 'miens' : 'meilleurs'} onChange={(e) => changer('mesAniimo', e.target.value === 'miens')} className={champ}>
-            <option value="meilleurs">Les meilleurs</option>
-            <option value="miens">Les miens (onglet Équipe)</option>
           </select>
         </label>
         <label className="flex items-center gap-2">
@@ -113,8 +96,6 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
           {plan.status !== 'optimal' && <p role="alert" className="text-amber-300">Aucun plan trouvé : {plan.status}</p>}
           {plan.warnings?.length > 0 && <ul className="text-amber-300 text-sm">{plan.warnings.map((w) => <li key={w}>{avertissementFr(w)}</li>)}</ul>}
           {!liste.length && <p className="text-slate-300">Rien à produire à ce niveau.</p>}
-          {reglages.mesAniimo && !equipe.length && <p className="text-amber-300">Votre équipe est vide : ajoutez vos Aniimo dans l’onglet Équipe.</p>}
-          {manquantes.length > 0 && <p className="text-amber-300">Compétences manquantes ou à vérifier dans votre équipe : {manquantes.join(', ')}. Les chiffres supposent que vous les trouverez.</p>}
 
           {liste.length > 0 && (
             <>
@@ -136,7 +117,7 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
                 <h3 className="font-bold text-lg mb-2">Quoi installer et produire</h3>
                 <table className="w-full text-sm">
                   <thead className="text-slate-400 text-left">
-                    <tr><th className="py-1 pr-3">Installation</th><th className="pr-3">Nombre</th><th className="pr-3">Production</th><th className="pr-3">Compétences</th>{reglages.mesAniimo && <th>Mes Aniimo</th>}</tr>
+                    <tr><th className="py-1 pr-3">Installation</th><th className="pr-3">Nombre</th><th className="pr-3">Production</th><th className="pr-3">Compétences</th></tr>
                   </thead>
                   <tbody>
                     {liste.map((p) => (
@@ -145,7 +126,6 @@ export default function Planificateur({ niveauActuel, equipe, db, niveauxDb }) {
                         <td className="pr-3">{p.nombre}</td>
                         <td className="pr-3">{p.produit}</td>
                         <td className="pr-3">{p.travail}</td>
-                        {reglages.mesAniimo && <td>{p.equipe.join(', ') || '—'}</td>}
                       </tr>
                     ))}
                   </tbody>

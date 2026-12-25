@@ -230,13 +230,16 @@
       const haul = u.kind === "block" ? u.members.reduce((a, m) => a + (m.haul || 0), 0) : u.haul || 0;
       const fam = u.kind === "single" ? family(u) : null;
       const kin = fam ? items.filter((it) => it !== skip && !it.group && family(it) === fam) : [];
-      return { near, haul, kin, areas: u.electric ? networkAreas() : null };
+      // Adaptation (MIT) : ce qui n'a besoin ni de chaud, ni de froid, ni de soleil est mis à l'écart des zones.
+      const aside = u.kind === "single" && ["facility", "plot", "pen"].includes(u.type) && !isClimate(u);
+      return { near, haul, kin, aside, areas: u.electric ? networkAreas() : null };
     };
     const costAt = (ctx, c, r) => {
       let cost = 0.02 * dist(c, anchor);
       for (const [p, w] of ctx.near) cost += w * dist(c, p);
       if (ctx.haul && storages.length) cost += 2 * ctx.haul / HAUL_PER_TRIP * nearestStore(c);
       if (ctx.areas && !powered(r, ctx.areas)) cost += 1e6;
+      if (r && ctx.aside && ban.inside(r) !== 0) cost += 1e5;   // en dernier recours seulement, s'il n'y a pas d'autre place
       if (r && ctx.kin.length) {
         const mid = ctx.kin.reduce((a, k) => [a[0] + (k.x + k.w / 2) / ctx.kin.length, a[1] + (k.y + k.h / 2) / ctx.kin.length], [0, 0]);
         cost += 50 * dist(c, mid);
@@ -388,7 +391,7 @@
         pads.set(fam, cells);
       }
       const cells = pads.get(fam), areas = u.electric ? networkAreas() : null;
-      const i = cells.findIndex((r) => fits(r, isClimate(u)) && (!areas || powered(r, areas)));
+      const i = cells.findIndex((r) => fits(r, isClimate(u)) && (isClimate(u) || ban.inside(r) === 0) && (!areas || powered(r, areas)));
       return i < 0 ? null : cells.splice(i, 1)[0];
     };
     for (const u of order) {
