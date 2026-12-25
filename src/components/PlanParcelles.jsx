@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ordrePose, cleBloc, ETAPES } from '../lib/pose.js';
-import { nomFr, libelleBloc, couperTexte } from '../lib/moteur.js';
+import { nomFr, libelleBloc } from '../lib/moteur.js';
+import { iconesBloc } from '../lib/icones-plan.js';
 
 const COULEURS = {
   Farmland: '#2f7d42', Woodland: '#14532d', Mine: '#7c6f3a', Well: '#1d4ed8',
@@ -8,27 +9,12 @@ const COULEURS = {
   'Storage Unit': '#64748b', 'Crackle Generator': '#b91c1c', 'Crackle Power Pole': '#9f1239',
 };
 const AUTRE = '#5b4b93';                              // ateliers et autres installations
-const POLICE = 0.6;                                   // hauteur du texte, en cases
 const CATEGORIES = [
   ['Cultures et récolte', ['Farmland', 'Woodland', 'Mine', 'Well']],
   ['Température et énergie', ['Heat Furnace', 'Cooling Unit', 'Sunlamp', 'Crackle Generator', 'Crackle Power Pole']],
   ['Entrepôts', ['Storage Unit']],
 ];
 const categorie = (f) => CATEGORIES.find(([, liste]) => liste.includes(f))?.[0] || 'Ateliers et autres';
-
-/** Blocs voisins qui produisent la même chose : ils reçoivent une seule étiquette. */
-function grouper(items, cleDe) {
-  const groupes = [];
-  const proches = (a, b) => a.x <= b.x + b.w + 1.2 && b.x <= a.x + a.w + 1.2 && a.y <= b.y + b.h + 1.2 && b.y <= a.y + a.h + 1.2;
-  for (const b of items) {
-    const cle = cleDe(b);
-    const voisins = groupes.filter((g) => g.cle === cle && g.blocs.some((a) => proches(a, b)));
-    const g = { cle, blocs: [b] };
-    for (const v of voisins) { g.blocs.push(...v.blocs); groupes.splice(groupes.indexOf(v), 1); }
-    groupes.push(g);
-  }
-  return groupes;
-}
 
 /** Parcelle qui contient le centre du bloc (chaque bloc n'est compté qu'une fois). */
 const parcelleDe = (plots, b) => plots.find((p) => b.x + b.w / 2 >= p.x && b.x + b.w / 2 < p.x + p.w && b.y + b.h / 2 >= p.y && b.y + b.h / 2 < p.y + p.h);
@@ -55,6 +41,11 @@ export default function PlanParcelles({ carte: complete, produits }) {
   const [bloc, setBloc] = useState(null);            // bloc touché
   const [faits, setFaits] = useState(posesEnregistrees); // blocs déjà posés en jeu
   useEffect(() => {
+    const fermer = (e) => { if (e.key === 'Escape') setBloc(null); };
+    window.addEventListener('keydown', fermer);
+    return () => window.removeEventListener('keydown', fermer);
+  }, []);
+  useEffect(() => {
     try { localStorage.setItem(MEMOIRE, JSON.stringify([...faits])); } catch { /* stockage refusé : rien à faire */ }
   }, [faits]);
   const parcelle = carte.plots.find((p) => p.n === choix);
@@ -67,7 +58,6 @@ export default function PlanParcelles({ carte: complete, produits }) {
   const [x0, y0, x1, y1] = cadre;
   const types = [...new Set(carte.items.map((b) => b.facility))];
   const touche = carte.items.find((b) => b.id === bloc);
-  const groupes = grouper(carte.items, (b) => `${b.facility}|${libelleBloc(b, produits).texte}`);
   const categories = [...new Set(types.map(categorie))];
   const occupees = carte.plots.filter((p) => carte.items.some((b) => parcelleDe(carte.plots, b) === p)).sort((a, b) => a.n - b.n);
   const zones = carte.items.filter((b) => b.type === 'device').map((b) => b.area);
@@ -95,7 +85,7 @@ export default function PlanParcelles({ carte: complete, produits }) {
     <section className="bg-slate-800 p-4 rounded-2xl border border-slate-700">
       <h3 className="font-bold text-lg">Plan de placement</h3>
       <p className="text-slate-400 text-sm mb-3">
-        Choisissez une parcelle pour voir quoi y poser. Touchez un bloc pour son détail.
+        Choisissez une parcelle pour voir quoi y poser. Cliquez sur un bloc pour ouvrir sa fiche.
       </p>
       <label className="flex items-center gap-2 text-sm mb-3">
         <input type="checkbox" checked={manuel} onChange={(e) => changerCourant(e.target.checked)} />
@@ -150,58 +140,46 @@ export default function PlanParcelles({ carte: complete, produits }) {
           )}
         </div>
       )}
-      <p role="status" className="text-sm mb-2 min-h-5">
-        {touche && <strong>{libelleBloc(touche, produits).detail}</strong>}
-        {touche && ` — case ${Math.floor(touche.x % 20) + 1} depuis la gauche, ${Math.floor(touche.y % 15) + 1} depuis le haut de sa parcelle`}
-      </p>
-      <div className="rounded-xl border border-slate-700 bg-slate-900">
+      <div className="rounded-xl border border-slate-700 bg-[#8fb96a]">
         <svg viewBox={`${x0} ${y0} ${x1 - x0} ${y1 - y0}`} className="block w-full max-h-[80vh]" role="img" aria-label="Plan des parcelles">
           <defs>
             <pattern id="cases" width="1" height="1" patternUnits="userSpaceOnUse">
-              <path d="M1 0H0V1" fill="none" stroke="#1e293b" strokeWidth="0.04" />
+              <path d="M1 0H0V1" fill="none" stroke="#a9cd86" strokeWidth="0.04" />
             </pattern>
           </defs>
           <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="url(#cases)" />
           {carte.plots.map((p) => (
             <g key={p.n}>
-              <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="none" stroke="#94a3b8" strokeWidth="0.12" strokeDasharray="0.6 0.4" />
+              <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="none" stroke="#3f6212" strokeWidth="0.12" strokeDasharray="0.6 0.4" />
             </g>
           ))}
-          {carte.items.map((b) => (
-            <g key={b.id} onClick={() => setBloc(b.id)} opacity={type && type !== b.facility ? 0.15 : parcelle && faits.has(cleBloc(b)) ? 0.35 : 1} className="cursor-pointer">
-              <title>{libelleBloc(b, produits).detail}</title>
-              <rect x={b.x + 0.05} y={b.y + 0.05} width={b.w - 0.1} height={b.h - 0.1} rx="0.2" fill={COULEURS[b.facility] || AUTRE}
-                stroke={bloc === b.id ? '#fbbf24' : 'none'} strokeWidth="0.2" />
-            </g>
-          ))}
-          {/* Une étiquette par groupe de blocs identiques. */}
-          {groupes.map((g) => {
-            const premier = g.blocs[0];
-            const gw = Math.max(...g.blocs.map((b) => b.x + b.w)) - Math.min(...g.blocs.map((b) => b.x));
-            if (gw < 1.5 || premier.type === 'device') return null; // petits blocs et appareils : couleur, détail au clic
-            // L'étiquette se pose sur le bloc le plus central du groupe, jamais dans le vide.
-            const mx = g.blocs.reduce((t, b) => t + b.x + b.w / 2, 0) / g.blocs.length;
-            const my = g.blocs.reduce((t, b) => t + b.y + b.h / 2, 0) / g.blocs.length;
-            const ecart = (b) => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
-            const porteur = g.blocs.reduce((a, b) => (ecart(b) < ecart(a) ? b : a));
-            const nombre = g.blocs.length > 1 ? ` ×${g.blocs.length}` : '';
-            const police = parcelle ? POLICE * 0.75 : POLICE;
-            const lignes = couperTexte(`${libelleBloc(premier, produits).texte}${nombre}`, Math.max(8, Math.floor(porteur.w / (police * 0.55))), Math.max(2, Math.floor(porteur.h / police)));
+          {carte.items.map((b) => {
+            const cote = Math.min(b.w, b.h);
+            const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+            const r = Math.min(cote * 0.38, 1.1);             // pastille ronde, comme dans le jeu
+            const { installation, produit } = iconesBloc(b);
+            const principale = b.type === 'plot' && produit ? produit : installation;
             return (
-              <g key={premier.id} pointerEvents="none" opacity={type && type !== premier.facility ? 0.15 : 1}>
-                {lignes.map((l, i) => (
-                  <text key={i} x={porteur.x + porteur.w / 2} y={porteur.y + porteur.h / 2 + (i - (lignes.length - 1) / 2) * police} fontSize={police} fontWeight="bold"
-                    fill="#f8fafc" stroke="#0f172a" strokeWidth="0.14" paintOrder="stroke" textAnchor="middle" dominantBaseline="middle">{l}</text>
-                ))}
+              <g key={b.id} onClick={() => setBloc(b.id)} opacity={type && type !== b.facility ? 0.15 : parcelle && faits.has(cleBloc(b)) ? 0.35 : 1} className="cursor-pointer">
+                <title>{libelleBloc(b, produits).detail}</title>
+                <rect x={b.x + 0.08} y={b.y + 0.08} width={b.w - 0.16} height={b.h - 0.16} rx="0.3" fill="#f8faf5"
+                  stroke={bloc === b.id ? '#f59e0b' : COULEURS[b.facility] || AUTRE} strokeWidth={bloc === b.id ? 0.3 : 0.16} />
+                <circle cx={cx} cy={cy} r={r} fill="#4b5563" />
+                {principale
+                  ? <image href={principale} x={cx - r * 0.8} y={cy - r * 0.8} width={r * 1.6} height={r * 1.6} />
+                  : <text x={cx} y={cy} fontSize={r} textAnchor="middle" dominantBaseline="central">📦</text>}
+                {b.type !== 'plot' && produit && (
+                  <image href={produit} x={b.x + b.w - r * 1.3} y={b.y + b.h - r * 1.3} width={r * 1.2} height={r * 1.2} />
+                )}
               </g>
             );
           })}
           {/* Zone d'un appareil : ses parcelles restent serrées pour y tenir. */}
           {carte.items.filter((b) => b.type === 'device').map((b) => (
-            <rect key={b.id} x={b.area.x} y={b.area.y} width={b.area.w} height={b.area.h} fill="none" stroke="#fbbf24" strokeWidth="0.12" strokeDasharray="0.5 0.3" pointerEvents="none" />
+            <rect key={b.id} x={b.area.x} y={b.area.y} width={b.area.w} height={b.area.h} fill="none" stroke="#b45309" strokeWidth="0.12" strokeDasharray="0.5 0.3" pointerEvents="none" />
           ))}
           {courant && (
-            <rect x={courant.bloc.x} y={courant.bloc.y} width={courant.bloc.w} height={courant.bloc.h} rx="0.2" fill="none" stroke="#facc15" strokeWidth="0.35" pointerEvents="none" />
+            <rect x={courant.bloc.x} y={courant.bloc.y} width={courant.bloc.w} height={courant.bloc.h} rx="0.2" fill="none" stroke="#f59e0b" strokeWidth="0.4" pointerEvents="none" />
           )}
           {/* Numéros dessinés en dernier : ils restent lisibles sur les blocs. */}
           {carte.plots.map((p) => (
@@ -211,6 +189,30 @@ export default function PlanParcelles({ carte: complete, produits }) {
           ))}
         </svg>
       </div>
+      {touche && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setBloc(null)} role="dialog" aria-modal="true" aria-label={nomBloc(touche)}>
+          <div className="w-full max-w-xs rounded-2xl border border-slate-600 bg-slate-900 p-4 text-sm space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              {Object.entries(iconesBloc(touche)).map(([cle, src]) => src && (
+                <img key={cle} src={src} alt="" className="w-12 h-12 rounded-full bg-slate-600 p-1 object-contain" />
+              ))}
+              <button type="button" onClick={() => setBloc(null)} aria-label="Fermer" className="ml-auto px-2 py-1 rounded bg-slate-700 font-bold">✕</button>
+            </div>
+            <p className="font-bold text-base">{libelleBloc(touche, produits).detail}</p>
+            <p className="text-slate-400">
+              {parcelleDe(carte.plots, touche) ? `Parcelle ${parcelleDe(carte.plots, touche).n}, ` : ''}{place(touche)} · taille {touche.w} × {touche.h}
+            </p>
+            <button type="button" className={bouton(!faits.has(cleBloc(touche)))} onClick={() => {
+              const suite = new Set(faits);
+              if (!suite.delete(cleBloc(touche))) suite.add(cleBloc(touche));
+              setFaits(suite);
+              setBloc(null);
+            }}>
+              {faits.has(cleBloc(touche)) ? 'Retirer « posé »' : 'Marquer comme posé'}
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
